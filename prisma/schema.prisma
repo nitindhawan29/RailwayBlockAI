@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Station {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique
+  name      String
+  division  String
+  zone      String
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  outgoingSections Section[] @relation("FromStation")
+  incomingSections Section[] @relation("ToStation")
+
+  @@map("stations")
+}
+
+model Section {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  fromStationId Int
+  toStationId   Int
+  line          String
+  trackCount    Int
+  electrified   Boolean  @default(true)
+  lengthKm      Float
+  division      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  fromStation Station @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation   Station @relation("ToStation", fields: [toStationId], references: [id])
+
+  @@map("sections")
+}

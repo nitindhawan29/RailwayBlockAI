@@ -16,3 +16,31 @@ model SystemHealth {
   message   String
   createdAt DateTime @default(now())
 }
+
+model Station {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  division  String?
+  zone      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  fromSections Section[] @relation("FromStation")
+  toSections   Section[] @relation("ToStation")
+}
+
+model Section {
+  id            Int      @id @default(autoincrement())
+  name          String
+  fromStationId Int
+  toStationId   Int
+  distanceKm    Float
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  fromStation Station @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation   Station @relation("ToStation", fields: [toStationId], references: [id])
+
+  @@unique([fromStationId, toStationId])
+}

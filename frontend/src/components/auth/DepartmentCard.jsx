@@ -1,6 +1,13 @@
-import React from 'react';
-import { Wrench, Radio, Zap, ArrowUpRight } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
+import React from "react";
+import { useNavigate } from "react-router-dom";
+import { Wrench, Radio, Zap, ArrowUpRight } from "lucide-react";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "../ui/card";
 
 // Icon map helper for dynamic icon rendering based on department string name
 const iconMap = {
@@ -15,16 +22,29 @@ const iconMap = {
  * (Engineering, S&T, TRD) with hover animations and themed styling.
  */
 const DepartmentCard = ({ department, onClick }) => {
+  const navigate = useNavigate();
   const IconComponent = iconMap[department.iconName] || Wrench;
+
+  const handleClick = () => {
+    // 1. If the parent (LoginForm) passed an onClick, fire it
+    if (onClick) {
+      onClick(department);
+    }
+
+    // 2. Redirect to the department's specific path (e.g., "/trd")
+    if (department.path) {
+      navigate(department.path);
+    }
+  };
 
   return (
     <Card
-      onClick={() => onClick && onClick(department)}
+      onClick={handleClick}
       className="group relative flex flex-col justify-between text-left p-0 border-[#6B3418]/15 hover:border-[#F97316] hover:shadow-lg hover:shadow-[#F97316]/10 hover:-translate-y-1 overflow-hidden cursor-pointer bg-white"
     >
       {/* Top hover accent bar */}
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#6B3418] via-[#F97316] to-[#F4B942] opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-      
+
       <CardHeader className="p-3.5 pb-2">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">

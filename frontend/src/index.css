@@ -24,6 +24,11 @@
     backdrop-filter: blur(12px);
     border: 1px solid rgba(244, 185, 66, 0.18);
   }
+
+  .bg-grid-pattern {
+    background-image: radial-gradient(#d5c2c1 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
 }
 
 /* Custom scrollbars */
@@ -37,4 +42,13 @@
 ::-webkit-scrollbar-thumb {
   background: #6B3418;
   border-radius: 4px;
+}
+
+/* ADDED: Stitch AI Custom Toggle Switch Styles */
+.toggle-checkbox:checked {
+  right: 0;
+  border-color: #964900; 
+}
+.toggle-checkbox:checked + .toggle-label {
+  background-color: #fc820c; 
 }

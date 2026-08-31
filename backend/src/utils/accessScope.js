@@ -176,3 +176,49 @@ export const getTrafficAccessWhere = (user) => {
 
 export const canAccessTrafficRecord = (user, record) =>
   canAccessSection(user, record?.section);
+
+export const getResourceAccessWhere = (user) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return {};
+  }
+
+  const filters = [
+    {
+      baseStation: {
+        is: { division: scope.division },
+      },
+    },
+  ];
+
+  if (scope.department) {
+    filters.push({
+      OR: [{ department: scope.department }, { department: null }],
+    });
+  }
+
+  return { AND: filters };
+};
+
+export const canAccessResourceBaseStation = (user, station) => {
+  const scope = getAccessScope(user);
+  return scope.unrestricted || station?.division === scope.division;
+};
+
+export const canAccessResource = (user, resource) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return true;
+  }
+
+  const departmentAllowed =
+    !scope.department ||
+    resource?.department === scope.department ||
+    resource?.department === null;
+
+  return (
+    departmentAllowed && resource?.baseStation?.division === scope.division
+  );
+};

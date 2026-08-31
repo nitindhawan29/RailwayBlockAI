@@ -76,6 +76,26 @@ enum TrafficSource {
   SYNTHETIC
 }
 
+enum ResourceType {
+  MAINTENANCE_CREW
+  TAMPING_MACHINE
+  BCM
+  TOWER_WAGON
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  IN_USE
+  UNDER_MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum ResourceSource {
+  MANUAL
+  SYNTHETIC
+  IMPORTED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -111,6 +131,9 @@ model Station {
 
   fromSections Section[] @relation("FromStation")
   toSections   Section[] @relation("ToStation")
+
+  baseResources    Resource[] @relation("ResourceBaseStation")
+  currentResources Resource[] @relation("ResourceCurrentStation")
 }
 
 model Section {
@@ -230,4 +253,42 @@ model FreightForecast {
 
   @@index([sectionId, entryTime, exitTime])
   @@index([trainId])
+}
+
+model Resource {
+  id               Int                    @id @default(autoincrement())
+  resourceId       String                 @unique
+  name             String?
+  resourceType     ResourceType
+  department       Department?
+  baseStationId    Int
+  baseStation      Station                @relation("ResourceBaseStation", fields: [baseStationId], references: [id])
+  currentStationId Int?
+  currentStation   Station?               @relation("ResourceCurrentStation", fields: [currentStationId], references: [id])
+  skills           String[]
+  capacity         Int                    @default(1)
+  status           ResourceStatus         @default(AVAILABLE)
+  isActive         Boolean                @default(true)
+  source           ResourceSource         @default(MANUAL)
+  availability     ResourceAvailability[]
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@index([resourceType])
+  @@index([department])
+  @@index([baseStationId])
+  @@index([status])
+}
+
+model ResourceAvailability {
+  id            Int      @id @default(autoincrement())
+  resourceId    Int
+  resource      Resource @relation(fields: [resourceId], references: [id])
+  availableFrom DateTime
+  availableTo   DateTime
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([resourceId, availableFrom, availableTo])
 }

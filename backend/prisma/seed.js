@@ -495,8 +495,227 @@ async function main() {
     ),
   );
 
+  const demoResources = [
+    {
+      resourceId: "ENG_CREW_01",
+      name: "Bhopal Engineering Crew 01",
+      resourceType: "MAINTENANCE_CREW",
+      department: "ENGINEERING",
+      baseStationId: bpl.id,
+      currentStationId: rkmp.id,
+      skills: ["TRACK_INSPECTION", "TRACK_MAINTENANCE"],
+      capacity: 10,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "ENG_CREW_02",
+      name: "Vidisha Engineering Crew 02",
+      resourceType: "MAINTENANCE_CREW",
+      department: "ENGINEERING",
+      baseStationId: vid.id,
+      currentStationId: vid.id,
+      skills: ["TRACK_INSPECTION", "BRIDGE_MAINTENANCE"],
+      capacity: 8,
+      status: "IN_USE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "TM_01",
+      name: "Bhopal Tamping Machine 01",
+      resourceType: "TAMPING_MACHINE",
+      department: "ENGINEERING",
+      baseStationId: bpl.id,
+      currentStationId: rkmp.id,
+      skills: ["TRACK_TAMPING"],
+      capacity: 1,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "BCM_01",
+      name: "Bhopal Ballast Cleaning Machine 01",
+      resourceType: "BCM",
+      department: "ENGINEERING",
+      baseStationId: bpl.id,
+      currentStationId: bpl.id,
+      skills: ["BALLAST_CLEANING"],
+      capacity: 1,
+      status: "UNDER_MAINTENANCE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "ST_CREW_01",
+      name: "Bhopal Signal Crew 01",
+      resourceType: "MAINTENANCE_CREW",
+      department: "ST",
+      baseStationId: bpl.id,
+      currentStationId: rkmp.id,
+      skills: ["SIGNAL_MAINTENANCE", "POINT_MACHINE_MAINTENANCE"],
+      capacity: 6,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "ST_CREW_02",
+      name: "Vidisha Telecom Crew 02",
+      resourceType: "MAINTENANCE_CREW",
+      department: "ST",
+      baseStationId: vid.id,
+      currentStationId: vid.id,
+      skills: ["TELECOM_MAINTENANCE", "SIGNAL_MAINTENANCE"],
+      capacity: 5,
+      status: "IN_USE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "TRD_CREW_01",
+      name: "Bhopal TRD Crew 01",
+      resourceType: "MAINTENANCE_CREW",
+      department: "TRD",
+      baseStationId: bpl.id,
+      currentStationId: rkmp.id,
+      skills: ["OHE_MAINTENANCE", "POWER_BLOCK_SUPPORT"],
+      capacity: 8,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "TRD_CREW_02",
+      name: "Vidisha TRD Crew 02",
+      resourceType: "MAINTENANCE_CREW",
+      department: "TRD",
+      baseStationId: vid.id,
+      currentStationId: vid.id,
+      skills: ["OHE_MAINTENANCE", "INSULATOR_REPLACEMENT"],
+      capacity: 6,
+      status: "IN_USE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "TW_01",
+      name: "Bhopal Tower Wagon 01",
+      resourceType: "TOWER_WAGON",
+      department: "TRD",
+      baseStationId: bpl.id,
+      currentStationId: rkmp.id,
+      skills: ["OHE_MAINTENANCE"],
+      capacity: 1,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "TW_02",
+      name: "Vidisha Tower Wagon 02",
+      resourceType: "TOWER_WAGON",
+      department: "TRD",
+      baseStationId: vid.id,
+      currentStationId: bpl.id,
+      skills: ["OHE_MAINTENANCE", "CATENARY_INSPECTION"],
+      capacity: 1,
+      status: "OUT_OF_SERVICE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "SHARED_CREW_01",
+      name: "Bhopal Shared Emergency Crew",
+      resourceType: "MAINTENANCE_CREW",
+      department: null,
+      baseStationId: bpl.id,
+      currentStationId: bpl.id,
+      skills: ["EMERGENCY_RESPONSE"],
+      capacity: 4,
+      status: "AVAILABLE",
+      isActive: true,
+      source: "SYNTHETIC",
+    },
+    {
+      resourceId: "ENG_CREW_INACTIVE",
+      name: "Retired Engineering Crew",
+      resourceType: "MAINTENANCE_CREW",
+      department: "ENGINEERING",
+      baseStationId: bpl.id,
+      currentStationId: null,
+      skills: ["TRACK_MAINTENANCE"],
+      capacity: 5,
+      status: "OUT_OF_SERVICE",
+      isActive: false,
+      source: "SYNTHETIC",
+    },
+  ];
+
+  const seededResources = await Promise.all(
+    demoResources.map(({ resourceId, ...resource }) =>
+      prisma.resource.upsert({
+        where: { resourceId },
+        update: resource,
+        create: { resourceId, ...resource },
+      }),
+    ),
+  );
+  const resourceByBusinessId = new Map(
+    seededResources.map((resource) => [resource.resourceId, resource]),
+  );
+
+  const demoAvailability = [
+    ["ENG_CREW_01", "2026-09-01T22:00:00+05:30", "2026-09-02T04:00:00+05:30"],
+    ["ENG_CREW_01", "2026-09-04T00:00:00+05:30", "2026-09-04T06:00:00+05:30"],
+    ["ENG_CREW_02", "2026-09-03T01:00:00+05:30", "2026-09-03T05:00:00+05:30"],
+    ["TM_01", "2026-09-02T00:00:00+05:30", "2026-09-02T03:00:00+05:30"],
+    ["TM_01", "2026-09-02T20:00:00+05:30", "2026-09-02T23:00:00+05:30"],
+    ["BCM_01", "2026-09-05T00:30:00+05:30", "2026-09-05T05:30:00+05:30"],
+    ["ST_CREW_01", "2026-09-01T23:00:00+05:30", "2026-09-02T04:00:00+05:30"],
+    ["ST_CREW_01", "2026-09-06T01:00:00+05:30", "2026-09-06T05:00:00+05:30"],
+    ["ST_CREW_02", "2026-09-03T21:00:00+05:30", "2026-09-04T02:00:00+05:30"],
+    ["TRD_CREW_01", "2026-09-02T00:00:00+05:30", "2026-09-02T06:00:00+05:30"],
+    ["TRD_CREW_01", "2026-09-05T01:00:00+05:30", "2026-09-05T05:00:00+05:30"],
+    ["TRD_CREW_02", "2026-09-04T23:00:00+05:30", "2026-09-05T04:00:00+05:30"],
+    ["TW_01", "2026-09-02T00:30:00+05:30", "2026-09-02T04:30:00+05:30"],
+    ["TW_01", "2026-09-03T01:00:00+05:30", "2026-09-03T05:00:00+05:30"],
+    ["TW_02", "2026-09-06T00:00:00+05:30", "2026-09-06T03:30:00+05:30"],
+    ["SHARED_CREW_01", "2026-09-02T02:00:00+05:30", "2026-09-02T08:00:00+05:30"],
+    ["SHARED_CREW_01", "2026-09-07T00:00:00+05:30", "2026-09-07T06:00:00+05:30"],
+  ].map(([resourceId, availableFrom, availableTo]) => ({
+    resourceId,
+    availableFrom: new Date(availableFrom),
+    availableTo: new Date(availableTo),
+    note: "Synthetic planning availability",
+  }));
+
+  await Promise.all(
+    demoAvailability.map(async ({ resourceId, ...availability }) => {
+      const resource = resourceByBusinessId.get(resourceId);
+      const existing = await prisma.resourceAvailability.findFirst({
+        where: {
+          resourceId: resource.id,
+          availableFrom: availability.availableFrom,
+          availableTo: availability.availableTo,
+        },
+      });
+
+      return existing
+        ? prisma.resourceAvailability.update({
+            where: { id: existing.id },
+            data: { note: availability.note },
+          })
+        : prisma.resourceAvailability.create({
+            data: { resourceId: resource.id, ...availability },
+          });
+    }),
+  );
+
   console.log(
-    "Demo users, railway master data, Assets, and Stage 7 traffic seeded successfully",
+    "Demo users, railway master data, Assets, Stage 7 traffic, and Stage 8 resources seeded successfully",
   );
 }
 

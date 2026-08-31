@@ -9,7 +9,8 @@
     "prisma:seed": "prisma db seed",
     "verify:stage3": "node scripts/verifyStage3.js",
     "verify:stage4": "node scripts/verifyStage4.js",
-    "verify:stage5": "node scripts/verifyStage5.js"
+    "verify:stage5": "node scripts/verifyStage5.js",
+    "verify:stage6": "node scripts/verifyStage6.js"
   },
   "keywords": [],
   "author": "",

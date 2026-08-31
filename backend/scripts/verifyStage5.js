@@ -337,11 +337,13 @@ const main = async () => {
     cookie: engineering,
   });
   check(
-    engineeringList.body.data.every((task) => task.department === "ENGINEERING"),
+    engineeringList.body.data.items.every(
+      (task) => task.department === "ENGINEERING",
+    ),
     "Department user list contains only its Department",
   );
   check(
-    engineeringList.body.data.every(
+    engineeringList.body.data.items.every(
       (task) =>
         task.section.fromStation.division === "Bhopal" &&
         task.section.toStation.division === "Bhopal",
@@ -353,19 +355,21 @@ const main = async () => {
   });
   check(
     ["ENGINEERING", "ST", "TRD"].every((department) =>
-      controllerList.body.data.some((task) => task.department === department),
+      controllerList.body.data.items.some(
+        (task) => task.department === department,
+      ),
     ),
     "Controller sees all Departments in its scope",
   );
   check(
-    !controllerList.body.data.some((task) => task.id === delhiTask.id),
+    !controllerList.body.data.items.some((task) => task.id === delhiTask.id),
     "Controller list excludes another division",
   );
   const adminList = await expectStatus(200, "/api/v1/maintenance/tasks", {
     cookie: admin,
   });
   check(
-    adminList.body.data.some((task) => task.id === delhiTask.id),
+    adminList.body.data.items.some((task) => task.id === delhiTask.id),
     "Admin list includes permitted cross-division data",
   );
   const assetFilter = await expectStatus(
@@ -374,7 +378,9 @@ const main = async () => {
     { cookie: engineering },
   );
   check(
-    assetFilter.body.data.every((task) => task.asset.assetId === "ENG_TRACK_001"),
+    assetFilter.body.data.items.every(
+      (task) => task.asset.assetId === "ENG_TRACK_001",
+    ),
     "assetId filter uses canonical public Asset ID",
   );
   const sectionFilter = await expectStatus(
@@ -383,7 +389,9 @@ const main = async () => {
     { cookie: controller },
   );
   check(
-    sectionFilter.body.data.every((task) => task.sectionId === engAsset.sectionId),
+    sectionFilter.body.data.items.every(
+      (task) => task.sectionId === engAsset.sectionId,
+    ),
     "sectionId list filter works",
   );
   const statusFilter = await expectStatus(
@@ -392,7 +400,7 @@ const main = async () => {
     { cookie: controller },
   );
   check(
-    statusFilter.body.data.every((task) => task.status === "PENDING"),
+    statusFilter.body.data.items.every((task) => task.status === "PENDING"),
     "status list filter works",
   );
   await expectStatus(400, "/api/v1/maintenance/tasks?status=UNKNOWN", {
@@ -401,9 +409,19 @@ const main = async () => {
   await expectStatus(400, "/api/v1/maintenance/tasks?sectionId=bad", {
     cookie: controller,
   });
-  await expectStatus(400, "/api/v1/maintenance/tasks?department=TRD", {
-    cookie: controller,
-  });
+  const departmentFilter = await expectStatus(
+    200,
+    "/api/v1/maintenance/tasks?department=TRD",
+    {
+      cookie: controller,
+    },
+  );
+  check(
+    departmentFilter.body.data.items.every(
+      (task) => task.department === "TRD",
+    ),
+    "Stage 6 Controller department filter remains scoped",
+  );
   await expectStatus(
     403,
     `/api/v1/maintenance/tasks?sectionId=${delhiSection.id}`,
@@ -505,7 +523,7 @@ const main = async () => {
     where: { id: engineeringTask.id },
     data: { status: "VALIDATED" },
   });
-  await expectStatus(403, `/api/v1/maintenance/tasks/${engineeringTask.id}`, {
+  await expectStatus(409, `/api/v1/maintenance/tasks/${engineeringTask.id}`, {
     method: "PATCH",
     cookie: engineering,
     body: { remarks: "too late" },

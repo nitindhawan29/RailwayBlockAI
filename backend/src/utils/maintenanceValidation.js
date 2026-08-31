@@ -10,6 +10,13 @@ export const MAINTENANCE_STATUSES = [
   "COMPLETED",
   "CANCELLED",
 ];
+export const MAINTENANCE_SOURCES = [
+  "USER_REQUEST",
+  "TMS",
+  "SMMS",
+  "TDMS",
+  "SYNTHETIC",
+];
 
 const editableFields = [
   "assetId",
@@ -37,9 +44,18 @@ const protectedFields = new Set([
   "status",
   "sourceSystem",
   "requestedByUserId",
+  "validatedAt",
+  "validatedByUserId",
+  "validatedBy",
+  "cancelledAt",
+  "cancelledByUserId",
+  "cancelledBy",
+  "cancellationReason",
   "createdAt",
   "updatedAt",
   "overdueDays",
+  "isOverdue",
+  "allowedActions",
   "section",
   "asset",
   "requestedBy",
@@ -138,13 +154,29 @@ export const parseMaintenanceEnum = (value, allowedValues, fieldName) => {
 };
 
 export const parseRequiredDate = (value, fieldName) => {
-  if (typeof value !== "string" || !value.trim()) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(
+      value.trim(),
+    )
+  ) {
     throw createHttpError(400, `${fieldName} must be a valid date`);
   }
 
-  const date = new Date(value);
+  const normalized = value.trim();
+  const [year, month, day] = normalized
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  const date = new Date(normalized);
 
-  if (Number.isNaN(date.getTime())) {
+  if (
+    Number.isNaN(date.getTime()) ||
+    calendarDate.getUTCFullYear() !== year ||
+    calendarDate.getUTCMonth() !== month - 1 ||
+    calendarDate.getUTCDate() !== day
+  ) {
     throw createHttpError(400, `${fieldName} must be a valid date`);
   }
 

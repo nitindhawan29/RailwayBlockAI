@@ -82,7 +82,9 @@ model User {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  requestedMaintenanceTasks MaintenanceTask[]
+  requestedMaintenanceTasks MaintenanceTask[] @relation("RequestedMaintenanceTasks")
+  validatedMaintenanceTasks MaintenanceTask[] @relation("ValidatedMaintenanceTasks")
+  cancelledMaintenanceTasks MaintenanceTask[] @relation("CancelledMaintenanceTasks")
 }
 
 model Station {
@@ -162,7 +164,14 @@ model MaintenanceTask {
   status                MaintenanceStatus @default(PENDING)
   sourceSystem          MaintenanceSource @default(USER_REQUEST)
   requestedByUserId     Int
-  requestedBy           User              @relation(fields: [requestedByUserId], references: [id])
+  requestedBy           User              @relation("RequestedMaintenanceTasks", fields: [requestedByUserId], references: [id])
+  validatedAt           DateTime?
+  validatedByUserId     Int?
+  validatedBy           User?             @relation("ValidatedMaintenanceTasks", fields: [validatedByUserId], references: [id])
+  cancelledAt           DateTime?
+  cancelledByUserId     Int?
+  cancelledBy           User?             @relation("CancelledMaintenanceTasks", fields: [cancelledByUserId], references: [id])
+  cancellationReason    String?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 }

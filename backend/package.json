@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "prisma:seed": "prisma db seed",
     "verify:stage3": "node scripts/verifyStage3.js",
-    "verify:stage4": "node scripts/verifyStage4.js"
+    "verify:stage4": "node scripts/verifyStage4.js",
+    "verify:stage5": "node scripts/verifyStage5.js"
   },
   "keywords": [],
   "author": "",

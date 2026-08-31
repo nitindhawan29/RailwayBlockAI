@@ -1,4 +1,4 @@
-export const authUserSelect = {
+export const safeUserSelect = {
   id: true,
   name: true,
   email: true,
@@ -6,6 +6,10 @@ export const authUserSelect = {
   department: true,
   division: true,
   zone: true,
+};
+
+export const authUserSelect = {
+  ...safeUserSelect,
   isActive: true,
 };
 

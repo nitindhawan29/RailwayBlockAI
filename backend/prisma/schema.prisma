@@ -38,6 +38,31 @@ enum AssetSource {
   SYNTHETIC
 }
 
+enum DefectSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MaintenanceStatus {
+  PENDING
+  VALIDATED
+  PLANNED
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MaintenanceSource {
+  USER_REQUEST
+  TMS
+  SMMS
+  TDMS
+  SYNTHETIC
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -56,6 +81,8 @@ model User {
   isActive     Boolean     @default(true)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
+
+  requestedMaintenanceTasks MaintenanceTask[]
 }
 
 model Station {
@@ -80,9 +107,10 @@ model Section {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  fromStation Station @relation("FromStation", fields: [fromStationId], references: [id])
-  toStation   Station @relation("ToStation", fields: [toStationId], references: [id])
-  assets      Asset[]
+  fromStation      Station           @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation        Station           @relation("ToStation", fields: [toStationId], references: [id])
+  assets           Asset[]
+  maintenanceTasks MaintenanceTask[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -106,4 +134,35 @@ model Asset {
   isActive          Boolean         @default(true)
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
+
+  maintenanceTasks MaintenanceTask[]
+}
+
+model MaintenanceTask {
+  id                    Int               @id @default(autoincrement())
+  taskId                String            @unique @default(cuid())
+  assetId               Int
+  asset                 Asset             @relation(fields: [assetId], references: [id])
+  sectionId             Int
+  section               Section           @relation(fields: [sectionId], references: [id])
+  department            Department
+  workType              String
+  defectSeverity        DefectSeverity
+  dueDate               DateTime
+  earliestStart         DateTime
+  latestFinish          DateTime
+  requestedDurationMin  Int
+  requestedCrewSize     Int?
+  trafficBlockRequired  Boolean           @default(false)
+  machineRequired       String?
+  disconnectionRequired Boolean           @default(false)
+  powerBlockRequired    Boolean           @default(false)
+  towerWagonRequired    Boolean           @default(false)
+  remarks               String?
+  status                MaintenanceStatus @default(PENDING)
+  sourceSystem          MaintenanceSource @default(USER_REQUEST)
+  requestedByUserId     Int
+  requestedBy           User              @relation(fields: [requestedByUserId], references: [id])
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
 }

@@ -1,4 +1,8 @@
 import prisma from "../config/prisma.js";
+import {
+  getRequestedSectionDivisionWhere,
+  getSectionDivisionWhere,
+} from "../utils/accessScope.js";
 
 export const createSection = async (req, res, next) => {
   try {
@@ -99,7 +103,7 @@ export const createSection = async (req, res, next) => {
 
 export const getSections = async (req, res, next) => {
   try {
-    const { fromStationId, toStationId, stationId } = req.query;
+    const { fromStationId, toStationId, stationId, division } = req.query;
 
     const fromId = fromStationId ? Number(fromStationId) : undefined;
     const toId = toStationId ? Number(toStationId) : undefined;
@@ -119,14 +123,22 @@ export const getSections = async (req, res, next) => {
 
     const sections = await prisma.section.findMany({
       where: {
-        ...(fromId !== undefined && { fromStationId: fromId }),
-        ...(toId !== undefined && { toStationId: toId }),
-        ...(anyStationId !== undefined && {
-          OR: [
-            { fromStationId: anyStationId },
-            { toStationId: anyStationId },
-          ],
-        }),
+        AND: [
+          {
+            ...(fromId !== undefined && { fromStationId: fromId }),
+            ...(toId !== undefined && { toStationId: toId }),
+            ...(anyStationId !== undefined && {
+              OR: [
+                { fromStationId: anyStationId },
+                { toStationId: anyStationId },
+              ],
+            }),
+          },
+          ...(division
+            ? [getRequestedSectionDivisionWhere(division)]
+            : []),
+          getSectionDivisionWhere(req.user),
+        ],
       },
       include: {
         fromStation: true,
@@ -155,8 +167,10 @@ export const getSectionById = async (req, res, next) => {
       });
     }
 
-    const section = await prisma.section.findUnique({
-      where: { id },
+    const section = await prisma.section.findFirst({
+      where: {
+        AND: [{ id }, getSectionDivisionWhere(req.user)],
+      },
       include: {
         fromStation: true,
         toStation: true,

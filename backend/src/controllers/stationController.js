@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { getStationDivisionWhere } from "../utils/accessScope.js";
 
 export const createStation = async (req, res, next) => {
   try {
@@ -47,18 +48,24 @@ export const createStation = async (req, res, next) => {
 export const getStations = async (req, res, next) => {
   try {
     const { code, name, division, zone } = req.query;
+    const authorizedDivisionWhere = getStationDivisionWhere(req.user);
 
     const stations = await prisma.station.findMany({
       where: {
-        ...(code && { code: code.trim().toUpperCase() }),
-        ...(name && {
-          name: {
-            contains: name.trim(),
-            mode: "insensitive",
+        AND: [
+          {
+            ...(code && { code: code.trim().toUpperCase() }),
+            ...(name && {
+              name: {
+                contains: name.trim(),
+                mode: "insensitive",
+              },
+            }),
+            ...(division && { division: division.trim() }),
+            ...(zone && { zone: zone.trim() }),
           },
-        }),
-        ...(division && { division: division.trim() }),
-        ...(zone && { zone: zone.trim() }),
+          authorizedDivisionWhere,
+        ],
       },
     });
 
@@ -83,8 +90,10 @@ export const getStationById = async (req, res, next) => {
       });
     }
 
-    const station = await prisma.station.findUnique({
-      where: { id },
+    const station = await prisma.station.findFirst({
+      where: {
+        AND: [{ id }, getStationDivisionWhere(req.user)],
+      },
     });
 
     if (!station) {

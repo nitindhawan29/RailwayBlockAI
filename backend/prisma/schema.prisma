@@ -11,10 +11,36 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  ADMIN
+  CONTROLLER
+  DEPARTMENT_USER
+}
+
+enum Department {
+  ENGINEERING
+  ST
+  TRD
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
   createdAt DateTime @default(now())
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         UserRole
+  department   Department?
+  division     String?
+  zone         String?
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 }
 
 model Station {

@@ -1,9 +1,13 @@
 const errorHandler = (err, req, res, next) => {
-    console.error(err);
+    const status = err.status || 500;
 
-    res.status(err.status || 500).json({
+    if (status >= 500) {
+        console.error(err);
+    }
+
+    res.status(status).json({
         success: false,
-        message: err.message || "Internal server error"
+        message: status >= 500 ? "Internal server error" : err.message
     });
 };
 

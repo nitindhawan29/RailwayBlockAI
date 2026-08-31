@@ -1,0 +1,78 @@
+import createHttpError from "./httpError.js";
+
+const scopedValue = (value) =>
+  typeof value === "string" && value.trim() ? value.trim() : null;
+
+const invalidScope = () =>
+  createHttpError(403, "User access scope is not configured");
+
+export const getAccessScope = (user) => {
+  if (user?.role === "ADMIN") {
+    return {
+      unrestricted: true,
+      division: null,
+      department: null,
+      zone: null,
+    };
+  }
+
+  const division = scopedValue(user?.division);
+  const zone = scopedValue(user?.zone);
+
+  if (user?.role === "CONTROLLER") {
+    if (!division || !zone) {
+      throw invalidScope();
+    }
+
+    return {
+      unrestricted: false,
+      division,
+      department: null,
+      zone,
+    };
+  }
+
+  if (user?.role === "DEPARTMENT_USER") {
+    const department = scopedValue(user?.department);
+
+    if (!department || !division || !zone) {
+      throw invalidScope();
+    }
+
+    return {
+      unrestricted: false,
+      division,
+      department,
+      zone,
+    };
+  }
+
+  throw invalidScope();
+};
+
+export const getStationDivisionWhere = (user) => {
+  const scope = getAccessScope(user);
+  return scope.unrestricted ? {} : { division: scope.division };
+};
+
+const sectionDivisionWhere = (division) => ({
+  AND: [
+    { fromStation: { is: { division } } },
+    { toStation: { is: { division } } },
+  ],
+});
+
+export const getRequestedSectionDivisionWhere = (requestedDivision) => {
+  const division = scopedValue(requestedDivision);
+  return division ? sectionDivisionWhere(division) : {};
+};
+
+export const getSectionDivisionWhere = (user) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return {};
+  }
+
+  return sectionDivisionWhere(scope.division);
+};

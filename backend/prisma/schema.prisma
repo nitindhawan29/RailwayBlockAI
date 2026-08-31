@@ -23,6 +23,21 @@ enum Department {
   TRD
 }
 
+enum AssetCondition {
+  GOOD
+  FAIR
+  POOR
+  CRITICAL
+}
+
+enum AssetSource {
+  TMS
+  SMMS
+  TDMS
+  MANUAL
+  SYNTHETIC
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -67,6 +82,28 @@ model Section {
 
   fromStation Station @relation("FromStation", fields: [fromStationId], references: [id])
   toStation   Station @relation("ToStation", fields: [toStationId], references: [id])
+  assets      Asset[]
 
   @@unique([fromStationId, toStationId])
+}
+
+model Asset {
+  id                Int             @id @default(autoincrement())
+  assetId           String          @unique
+  name              String?
+  department        Department
+  assetType         String
+  sectionId         Int
+  section           Section         @relation(fields: [sectionId], references: [id])
+  kmFrom            Float?
+  kmTo              Float?
+  condition         AssetCondition?
+  inspectionScore   Float?
+  commissionedAt    DateTime?
+  lastInspectionAt  DateTime?
+  lastMaintenanceAt DateTime?
+  sourceSystem      AssetSource
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 }

@@ -76,3 +76,51 @@ export const getSectionDivisionWhere = (user) => {
 
   return sectionDivisionWhere(scope.division);
 };
+
+export const getAssetAccessWhere = (user) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return {};
+  }
+
+  const filters = [
+    {
+      section: {
+        is: sectionDivisionWhere(scope.division),
+      },
+    },
+  ];
+
+  if (scope.department) {
+    filters.push({ department: scope.department });
+  }
+
+  return { AND: filters };
+};
+
+export const canAccessSection = (user, section) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return true;
+  }
+
+  return (
+    section?.fromStation?.division === scope.division &&
+    section?.toStation?.division === scope.division
+  );
+};
+
+export const canAccessAsset = (user, asset) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return true;
+  }
+
+  const departmentAllowed =
+    !scope.department || asset?.department === scope.department;
+
+  return departmentAllowed && canAccessSection(user, asset?.section);
+};

@@ -7,7 +7,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "prisma:seed": "prisma db seed",
-    "verify:stage3": "node scripts/verifyStage3.js"
+    "verify:stage3": "node scripts/verifyStage3.js",
+    "verify:stage4": "node scripts/verifyStage4.js"
   },
   "keywords": [],
   "author": "",

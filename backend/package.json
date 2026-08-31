@@ -12,7 +12,11 @@
     "verify:stage5": "node scripts/verifyStage5.js",
     "verify:stage6": "node scripts/verifyStage6.js",
     "verify:stage7": "node scripts/verifyStage7.js",
-    "verify:stage8": "node scripts/verifyStage8.js"
+    "verify:stage8": "node scripts/verifyStage8.js",
+    "data:profile": "node scripts/profilePrototypeData.js",
+    "data:import": "node scripts/importPrototypeData.js",
+    "data:verify": "node scripts/verifyImportedData.js",
+    "verify:stage9": "node scripts/verifyStage9.js"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +28,7 @@
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
+    "csv-parse": "^7.0.2",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",

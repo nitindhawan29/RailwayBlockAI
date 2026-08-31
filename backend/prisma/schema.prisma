@@ -96,6 +96,26 @@ enum ResourceSource {
   IMPORTED
 }
 
+enum ImportType {
+  STATIONS
+  SECTIONS
+  TMS
+  SMMS
+  TDMS
+  TRAINS
+  GOODS_FORECAST
+  RESOURCES
+  HISTORICAL_BLOCKS
+}
+
+enum ImportStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -138,6 +158,7 @@ model Station {
 
 model Section {
   id            Int      @id @default(autoincrement())
+  externalId    String?  @unique
   name          String
   fromStationId Int
   toStationId   Int
@@ -151,6 +172,7 @@ model Section {
   maintenanceTasks MaintenanceTask[]
   trainMovements   TrainMovement[]
   freightForecasts FreightForecast[]
+  historicalBlocks HistoricalBlock[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -201,8 +223,8 @@ model MaintenanceTask {
   remarks               String?
   status                MaintenanceStatus @default(PENDING)
   sourceSystem          MaintenanceSource @default(USER_REQUEST)
-  requestedByUserId     Int
-  requestedBy           User              @relation("RequestedMaintenanceTasks", fields: [requestedByUserId], references: [id])
+  requestedByUserId     Int?
+  requestedBy           User?             @relation("RequestedMaintenanceTasks", fields: [requestedByUserId], references: [id])
   validatedAt           DateTime?
   validatedByUserId     Int?
   validatedBy           User?             @relation("ValidatedMaintenanceTasks", fields: [validatedByUserId], references: [id])
@@ -291,4 +313,60 @@ model ResourceAvailability {
   updatedAt     DateTime @updatedAt
 
   @@index([resourceId, availableFrom, availableTo])
+}
+
+model ImportJob {
+  id            Int          @id @default(autoincrement())
+  importType    ImportType
+  fileName      String
+  datasetCommit String?
+  status        ImportStatus @default(PENDING)
+  totalRows     Int          @default(0)
+  insertedRows  Int          @default(0)
+  updatedRows   Int          @default(0)
+  skippedRows   Int          @default(0)
+  rejectedRows  Int          @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+
+  errors ImportError[]
+
+  @@index([importType, createdAt])
+}
+
+model ImportError {
+  id          Int       @id @default(autoincrement())
+  importJobId Int
+  importJob   ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+  rowNumber   Int?
+  errorCode   String
+  message     String
+  rawData     Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([importJobId])
+}
+
+model HistoricalBlock {
+  id                      Int        @id @default(autoincrement())
+  blockId                 String     @unique
+  department              Department
+  sectionId               Int
+  section                 Section    @relation(fields: [sectionId], references: [id])
+  requestedDurationMin    Int
+  grantedDurationMin      Int?
+  actualDurationMin       Int
+  blockOverrun            Boolean
+  overrunReason           String?
+  previousConditionPoor   Boolean
+  assetFailedWithin30Days Boolean
+  trainsAffected          Int
+  historicalFeatures      Json?
+  blockDate               DateTime?
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  @@index([sectionId, blockDate])
+  @@index([department])
 }

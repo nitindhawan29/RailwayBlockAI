@@ -218,8 +218,8 @@ export const parseResourceListQuery = (query) => {
       query.limit === undefined
         ? 20
         : parsePositiveInteger(query.limit, "limit"),
-    sortBy: query.sortBy === undefined ? "resourceId" : query.sortBy,
-    sortOrder: query.sortOrder === undefined ? "asc" : query.sortOrder,
+    sortBy: query.sortBy === undefined ? "createdAt" : query.sortBy,
+    sortOrder: query.sortOrder === undefined ? "desc" : query.sortOrder,
   };
 
   if (parsed.limit > 100) {

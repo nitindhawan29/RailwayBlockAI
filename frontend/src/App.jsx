@@ -4,6 +4,7 @@ import LoginPage from "./pages/LoginPage";
 import TRDPage from "./pages/TRDPage";
 import STPage from "./pages/STPage";
 import EngineeringPage from "./pages/EngineeringPage";
+import DashboardPage from "./pages/DashboardPage";
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
 
           {/* Engineering Department Portal */}
           <Route path="/engineering" element={<EngineeringPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
         </Routes>
       </div>
     </Router>

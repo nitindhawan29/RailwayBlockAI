@@ -5,18 +5,38 @@
 @layer utilities {
   /* Railway theme CSS background patterns */
   .bg-railway-pattern {
-    background-image: 
-      radial-gradient(circle at 20% 20%, rgba(249, 115, 22, 0.08) 0%, transparent 40%),
-      radial-gradient(circle at 80% 80%, rgba(244, 185, 66, 0.06) 0%, transparent 40%),
+    background-image:
+      radial-gradient(
+        circle at 20% 20%,
+        rgba(249, 115, 22, 0.08) 0%,
+        transparent 40%
+      ),
+      radial-gradient(
+        circle at 80% 80%,
+        rgba(244, 185, 66, 0.06) 0%,
+        transparent 40%
+      ),
       linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    background-size:
+      100% 100%,
+      100% 100%,
+      32px 32px,
+      32px 32px;
   }
 
   .bg-warm-pattern {
-    background-image: 
-      radial-gradient(circle at 90% 10%, rgba(249, 115, 22, 0.04) 0%, transparent 50%),
-      radial-gradient(circle at 10% 90%, rgba(107, 52, 24, 0.03) 0%, transparent 50%);
+    background-image:
+      radial-gradient(
+        circle at 90% 10%,
+        rgba(249, 115, 22, 0.04) 0%,
+        transparent 50%
+      ),
+      radial-gradient(
+        circle at 10% 90%,
+        rgba(107, 52, 24, 0.03) 0%,
+        transparent 50%
+      );
   }
 
   .railway-glass {
@@ -29,26 +49,43 @@
     background-image: radial-gradient(#d5c2c1 1px, transparent 1px);
     background-size: 24px 24px;
   }
+
+  /* ADDED FOR DASHBOARD: Custom Shadows & Borders */
+  .shadow-ambient {
+    box-shadow: 0 4px 8px rgba(58, 22, 10, 0.04);
+  }
+
+  .shadow-elevated {
+    box-shadow: 0 12px 24px rgba(58, 22, 10, 0.1);
+  }
+
+  .border-subtle {
+    border-color: #e5ded5;
+  }
 }
 
-/* Custom scrollbars */
+/* Custom scrollbars (Kept your original design!) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #FFF8EE;
+  background: #fff8ee;
 }
 ::-webkit-scrollbar-thumb {
-  background: #6B3418;
+  background: #6b3418;
   border-radius: 4px;
+}
+/* Added a smooth hover effect for the scrollbar thumb */
+::-webkit-scrollbar-thumb:hover {
+  background: #ea580c;
 }
 
 /* ADDED: Stitch AI Custom Toggle Switch Styles */
 .toggle-checkbox:checked {
   right: 0;
-  border-color: #964900; 
+  border-color: #964900;
 }
 .toggle-checkbox:checked + .toggle-label {
-  background-color: #fc820c; 
+  background-color: #fc820c;
 }

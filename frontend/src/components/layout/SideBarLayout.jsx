@@ -1,8 +1,12 @@
 import React, { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 const SidebarLayout = ({ children, departmentName }) => {
-  // State to manage sidebar visibility
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const location = useLocation(); // Gets the current URL path
+
+  // Check if we are currently on the dashboard
+  const isDashboard = location.pathname === "/dashboard";
 
   return (
     <div className="bg-background text-on-surface font-body-md antialiased min-h-screen flex overflow-hidden">
@@ -22,10 +26,10 @@ const SidebarLayout = ({ children, departmentName }) => {
               </span>
             </div>
             <div>
-              <h1 className="font-headline-md text-headline-md font-bold text-on-primary-container leading-tight">
+              <h1 className="font-headline-md text-[24px] font-bold text-on-primary-container leading-tight">
                 Railway Block AI
               </h1>
-              <p className="font-label-md text-label-md text-on-primary-container/70 uppercase">
+              <p className="font-label-md text-[12px] text-on-primary-container/70 uppercase">
                 Command Center
               </p>
             </div>
@@ -33,35 +37,51 @@ const SidebarLayout = ({ children, departmentName }) => {
         </div>
 
         <div className="flex-1 flex flex-col gap-1 mt-4 w-[280px]">
-          {/* Inactive */}
-          <a
-            href="#"
-            className="flex items-center gap-4 text-on-primary-container/70 pl-5 py-3 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200"
+          {/* Dashboard Link - Dynamically highlights if active */}
+          <Link
+            to="/dashboard"
+            className={`flex items-center gap-4 pl-5 py-3 transition-all duration-200 ${
+              isDashboard
+                ? "text-secondary font-bold border-l-4 border-secondary pl-4 bg-primary/10"
+                : "text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container"
+            }`}
           >
-            <span className="material-symbols-outlined">dashboard</span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
+            <span
+              className={`material-symbols-outlined ${isDashboard ? "filled" : ""}`}
+            >
+              dashboard
+            </span>
+            <span className="text-[12px] font-semibold uppercase tracking-wider">
               Dashboard
             </span>
-          </a>
-          {/* Active */}
-          <a
-            href="#"
-            className="flex items-center gap-4 text-secondary font-bold border-l-4 border-secondary pl-4 py-3 bg-primary/10"
+          </Link>
+
+          {/* Maintenance Data Link - Dynamically highlights if NOT on dashboard */}
+          <Link
+            to="#"
+            className={`flex items-center gap-4 pl-5 py-3 transition-all duration-200 ${
+              !isDashboard
+                ? "text-secondary font-bold border-l-4 border-secondary pl-4 bg-primary/10"
+                : "text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container"
+            }`}
           >
-            <span className="material-symbols-outlined filled">
+            <span
+              className={`material-symbols-outlined ${!isDashboard ? "filled" : ""}`}
+            >
               settings_suggest
             </span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
+            <span className="text-[12px] font-semibold uppercase tracking-wider">
               Maintenance Data
             </span>
-          </a>
-          {/* Inactive */}
+          </Link>
+
+          {/* Inactive Links */}
           <a
             href="#"
             className="flex items-center gap-4 text-on-primary-container/70 pl-5 py-3 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200"
           >
             <span className="material-symbols-outlined">assignment</span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
+            <span className="text-[12px] font-semibold uppercase tracking-wider">
               My Tasks
             </span>
           </a>
@@ -70,26 +90,8 @@ const SidebarLayout = ({ children, departmentName }) => {
             className="flex items-center gap-4 text-on-primary-container/70 pl-5 py-3 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200"
           >
             <span className="material-symbols-outlined">psychology</span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
+            <span className="text-[12px] font-semibold uppercase tracking-wider">
               AI Insights
-            </span>
-          </a>
-          <a
-            href="#"
-            className="flex items-center gap-4 text-on-primary-container/70 pl-5 py-3 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200"
-          >
-            <span className="material-symbols-outlined">event_note</span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
-              My Planned Blocks
-            </span>
-          </a>
-          <a
-            href="#"
-            className="flex items-center gap-4 text-on-primary-container/70 pl-5 py-3 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200"
-          >
-            <span className="material-symbols-outlined">sync_alt</span>
-            <span className="font-label-md text-label-md uppercase tracking-wider">
-              Execution Update
             </span>
           </a>
         </div>
@@ -102,7 +104,6 @@ const SidebarLayout = ({ children, departmentName }) => {
         {/* TopNavBar */}
         <header className="flex justify-between items-center h-16 px-6 sticky top-0 z-40 bg-surface border-b border-outline-variant shadow-sm relative">
           <div className="flex items-center gap-4">
-            {/* Sidebar Toggle Button */}
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="text-on-surface-variant hover:text-secondary transition-colors flex items-center justify-center"
@@ -111,7 +112,7 @@ const SidebarLayout = ({ children, departmentName }) => {
                 {isSidebarOpen ? "menu_open" : "menu"}
               </span>
             </button>
-            <h2 className="font-headline-md text-headline-md font-extrabold text-secondary tracking-tight">
+            <h2 className="text-[24px] font-extrabold text-secondary tracking-tight uppercase">
               {departmentName}
             </h2>
           </div>
@@ -124,18 +125,14 @@ const SidebarLayout = ({ children, departmentName }) => {
               <input
                 type="text"
                 placeholder="Search operational data..."
-                className="pl-10 pr-4 py-2 rounded-full border border-outline-variant bg-surface-container-low text-body-md focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary w-64 transition-all"
+                className="pl-10 pr-4 py-2 rounded-full border border-outline-variant bg-surface-container-low text-[14px] focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary w-64 transition-all"
               />
             </div>
             <button className="text-on-surface-variant hover:text-secondary transition-colors relative">
               <span className="material-symbols-outlined">notifications</span>
               <span className="absolute top-0 right-0 w-2 h-2 bg-error rounded-full"></span>
             </button>
-            <button className="text-on-surface-variant hover:text-secondary transition-colors">
-              <span className="material-symbols-outlined">settings</span>
-            </button>
             <div className="w-8 h-8 rounded-full bg-primary-container overflow-hidden border border-outline-variant">
-              {/* Avatar Placeholder */}
               <img
                 alt="User"
                 className="w-full h-full object-cover"
@@ -145,7 +142,7 @@ const SidebarLayout = ({ children, departmentName }) => {
           </div>
         </header>
 
-        {/* Dynamic Page Content injected here */}
+        {/* Dynamic Page Content */}
         <div className="p-6 flex-1 relative z-10 flex flex-col xl:flex-row gap-6">
           {children}
         </div>

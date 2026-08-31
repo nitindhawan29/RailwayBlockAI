@@ -8,6 +8,8 @@ import sectionRoutes from "./routes/sectionRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import assetRoutes from "./routes/assetRoutes.js";
 import maintenanceTaskRoutes from "./routes/maintenanceTaskRoutes.js";
+import trainMovementRoutes from "./routes/trainMovementRoutes.js";
+import freightForecastRoutes from "./routes/freightForecastRoutes.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -34,6 +36,8 @@ app.use("/api/v1/stations", stationRoutes);
 app.use("/api/v1/sections", sectionRoutes);
 app.use("/api/v1/assets", assetRoutes);
 app.use("/api/v1/maintenance/tasks", maintenanceTaskRoutes);
+app.use("/api/v1/train-movements", trainMovementRoutes);
+app.use("/api/v1/freight-forecasts", freightForecastRoutes);
 
 app.use((req,res) => {
     res.status(404).json({

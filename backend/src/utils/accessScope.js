@@ -159,3 +159,20 @@ export const canAccessMaintenanceTask = (user, task) => {
 
   return departmentAllowed && canAccessSection(user, task?.section);
 };
+
+export const getTrafficAccessWhere = (user) => {
+  const scope = getAccessScope(user);
+
+  if (scope.unrestricted) {
+    return {};
+  }
+
+  return {
+    section: {
+      is: sectionDivisionWhere(scope.division),
+    },
+  };
+};
+
+export const canAccessTrafficRecord = (user, record) =>
+  canAccessSection(user, record?.section);

@@ -63,6 +63,19 @@ enum MaintenanceSource {
   SYNTHETIC
 }
 
+enum TrainDirection {
+  UP
+  DN
+}
+
+enum TrafficSource {
+  TIMETABLE
+  COA
+  GOODS_FORECAST
+  MANUAL
+  SYNTHETIC
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -113,6 +126,8 @@ model Section {
   toStation        Station           @relation("ToStation", fields: [toStationId], references: [id])
   assets           Asset[]
   maintenanceTasks MaintenanceTask[]
+  trainMovements   TrainMovement[]
+  freightForecasts FreightForecast[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -174,4 +189,45 @@ model MaintenanceTask {
   cancellationReason    String?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
+}
+
+model TrainMovement {
+  id               Int             @id @default(autoincrement())
+  movementId       String          @unique @default(cuid())
+  trainId          String
+  trainClass       String
+  priorityCategory String?
+  sectionId        Int
+  section          Section         @relation(fields: [sectionId], references: [id])
+  direction        TrainDirection?
+  entryTime        DateTime
+  exitTime         DateTime
+  delayMinutes     Int             @default(0)
+  source           TrafficSource   @default(TIMETABLE)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@unique([trainId, sectionId, entryTime])
+  @@index([sectionId, entryTime, exitTime])
+  @@index([trainId])
+}
+
+model FreightForecast {
+  id                  Int             @id @default(autoincrement())
+  forecastId          String          @unique @default(cuid())
+  trainId             String
+  sectionId           Int
+  section             Section         @relation(fields: [sectionId], references: [id])
+  direction           TrainDirection?
+  entryTime           DateTime
+  exitTime            DateTime
+  confidence          Float?
+  delayMinutes        Int             @default(0)
+  forecastGeneratedAt DateTime        @default(now())
+  source              TrafficSource   @default(GOODS_FORECAST)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([sectionId, entryTime, exitTime])
+  @@index([trainId])
 }

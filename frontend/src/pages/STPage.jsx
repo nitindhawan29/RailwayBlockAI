@@ -1,6 +1,24 @@
 import React, { useState } from "react";
-import SidebarLayout from "../components/layout/SidebarLayout";
-import { submitMaintenanceTask } from "../services/api";
+import SideBarLayout from "@/components/layout/SideBarLayout";
+import { submitMaintenanceTask } from "@/services/api";
+import { Card } from "@/components/ui/card";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { SeveritySelector } from "@/components/shared/SeveritySelector";
+import { MaintenanceSummary } from "@/components/shared/MaintenanceSummary";
+import { ProcessingPipeline } from "@/components/shared/ProcessingPipeline";
+import { 
+  RadioTower, 
+  Send, 
+  Loader2, 
+  CheckCircle2, 
+  AlertCircle 
+} from "lucide-react";
 
 const STPage = () => {
   // 1. State for S&T Form Data
@@ -29,8 +47,16 @@ const STPage = () => {
     }));
   };
 
+  const handleWorkTypeChange = (selectedType) => {
+    setFormData((prev) => ({ ...prev, workType: selectedType }));
+  };
+
   const handleSeverityChange = (severity) => {
     setFormData((prev) => ({ ...prev, defectSeverity: severity }));
+  };
+
+  const handleDisconnectionChange = (checked) => {
+    setFormData((prev) => ({ ...prev, disconnectionRequired: checked }));
   };
 
   // 4. Backend & AI Integration Submit
@@ -51,9 +77,9 @@ const STPage = () => {
         : new Date().toISOString(),
       latestFinish: formData.dueDate
         ? new Date(
-            new Date(formData.dueDate).getTime() +
-              formData.requestedDurationMin * 60000,
-          ).toISOString()
+          new Date(formData.dueDate).getTime() +
+          formData.requestedDurationMin * 60000,
+        ).toISOString()
         : new Date().toISOString(),
       requestedDurationMin: parseInt(formData.requestedDurationMin, 10) || 0,
       requestedCrewSize: parseInt(formData.requestedCrewSize, 10) || 0,
@@ -86,8 +112,35 @@ const STPage = () => {
     }
   };
 
+  const stSummaryItems = [
+    { label: "Asset", value: formData.assetId || "--", className: "font-mono font-bold" },
+    { label: "Type", value: formData.workType || "--", className: "font-medium text-right max-w-[150px] truncate" },
+    {
+      label: "Severity",
+      value: formData.defectSeverity,
+      isBadge: true,
+      badgeVariant:
+        formData.defectSeverity === "CRITICAL"
+          ? "critical"
+          : formData.defectSeverity === "HIGH"
+          ? "default"
+          : "secondary",
+    },
+    {
+      label: "Disconnection",
+      value: formData.disconnectionRequired ? "REQUIRED" : "Pending",
+      className: formData.disconnectionRequired ? "text-error font-bold" : "text-secondary font-medium",
+    },
+  ];
+
+  const stPipelineSteps = [
+    { step: "Step 1", title: "SMMS DATA SUBMITTED", subtitle: "Awaiting form completion.", status: "active" },
+    { step: "Step 2", title: "BACKEND VALIDATION", subtitle: "Syntax & payload check.", status: "pending" },
+    { step: "Step 3", title: "AI FAILURE RISK", subtitle: "AI Optimization Pipeline.", isAi: true, status: "pending" },
+  ];
+
   return (
-    <SidebarLayout departmentName="S&T DEPARTMENT">
+    <SideBarLayout departmentName="S&T DEPARTMENT">
       <div className="flex flex-col xl:flex-row gap-6 w-full">
         {/* Left Column: Form Area */}
         <div className="flex-1 flex flex-col gap-6">
@@ -97,348 +150,196 @@ const STPage = () => {
               S&T MAINTENANCE CONTROL
             </h2>
             <p className="text-xl text-on-surface-variant mt-2 flex items-center gap-2">
-              <span className="material-symbols-outlined text-secondary text-sm">
-                settings_input_antenna
-              </span>
+              <RadioTower className="h-5 w-5 text-secondary" />
               Signalling and Telecommunication Maintenance Management
             </p>
           </div>
 
-          <div className="bg-surface-container-lowest rounded-xl shadow-[0px_4px_12px_rgba(77,38,38,0.05)] border border-outline-variant p-4 md:p-6 transition-all hover:shadow-[0px_8px_24px_rgba(77,38,38,0.08)]">
+          <Card className="shadow-md p-4 md:p-6 transition-all hover:shadow-lg border-outline-variant bg-surface-container-lowest">
             {statusMsg && (
-              <div
-                className={`p-4 mb-6 rounded-lg font-bold text-sm ${statusMsg.type === "success" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}
+              <Alert
+                variant={statusMsg.type === "success" ? "success" : "destructive"}
+                className="mb-6"
               >
-                {statusMsg.text}
-              </div>
+                {statusMsg.type === "success" ? (
+                  <CheckCircle2 className="h-4 w-4" />
+                ) : (
+                  <AlertCircle className="h-4 w-4" />
+                )}
+                <AlertTitle>
+                  {statusMsg.type === "success" ? "Success" : "Error"}
+                </AlertTitle>
+                <AlertDescription>{statusMsg.text}</AlertDescription>
+              </Alert>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Asset ID */}
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="assetId"
-                  >
-                    Asset ID
-                  </label>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="assetId">Asset ID</Label>
+                  <Input
+                    id="assetId"
                     name="assetId"
                     value={formData.assetId}
                     onChange={handleChange}
                     required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none transition-colors font-mono text-sm"
-                    id="assetId"
                     placeholder="e.g. SIG-N-442"
-                    type="text"
+                    className="font-mono"
                   />
                 </div>
                 {/* Section ID */}
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="sectionId"
-                  >
-                    Section ID
-                  </label>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sectionId">Section ID</Label>
+                  <Input
+                    id="sectionId"
                     name="sectionId"
                     value={formData.sectionId}
                     onChange={handleChange}
                     required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none transition-colors font-mono text-sm"
-                    id="sectionId"
                     placeholder="e.g. SEC-A-12"
-                    type="text"
+                    className="font-mono"
                   />
                 </div>
               </div>
 
               {/* Work Type & Severity */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="workType"
-                  >
-                    Work Type
-                  </label>
-                  <select
-                    name="workType"
-                    value={formData.workType}
-                    onChange={handleChange}
-                    required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none transition-colors appearance-none text-sm"
-                    id="workType"
-                  >
-                    <option disabled value="">
-                      Select S&T Work Type
-                    </option>
-                    <option value="Signal Maintenance">
-                      Signal Maintenance
-                    </option>
-                    <option value="Point Machine Maintenance">
-                      Point Machine Maintenance
-                    </option>
-                    <option value="Track Circuit Repair">
-                      Track Circuit Repair
-                    </option>
-                    <option value="Level Crossing Inspection">
-                      Level Crossing Inspection
-                    </option>
-                  </select>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="workType">Work Type</Label>
+                  <Select value={formData.workType} onValueChange={handleWorkTypeChange}>
+                    <SelectTrigger id="workType">
+                      <SelectValue placeholder="Select S&T Work Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Signal Maintenance">
+                        Signal Maintenance
+                      </SelectItem>
+                      <SelectItem value="Point Machine Maintenance">
+                        Point Machine Maintenance
+                      </SelectItem>
+                      <SelectItem value="Track Circuit Repair">
+                        Track Circuit Repair
+                      </SelectItem>
+                      <SelectItem value="Level Crossing Inspection">
+                        Level Crossing Inspection
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-on-surface-variant uppercase mb-1">
-                    Defect Severity
-                  </label>
-                  <div className="flex gap-2">
-                    <label className="flex-1 cursor-pointer">
-                      <input
-                        name="severity"
-                        type="radio"
-                        className="peer sr-only"
-                        checked={formData.defectSeverity === "CRITICAL"}
-                        onChange={() => handleSeverityChange("CRITICAL")}
-                      />
-                      <div className="text-center py-2 px-1 rounded border border-outline-variant peer-checked:bg-error-container peer-checked:text-on-error-container peer-checked:border-error peer-checked:font-bold transition-all text-xs font-medium">
-                        CRITICAL
-                      </div>
-                    </label>
-                    <label className="flex-1 cursor-pointer">
-                      <input
-                        name="severity"
-                        type="radio"
-                        className="peer sr-only"
-                        checked={formData.defectSeverity === "HIGH"}
-                        onChange={() => handleSeverityChange("HIGH")}
-                      />
-                      <div className="text-center py-2 px-1 rounded border border-outline-variant peer-checked:bg-secondary-fixed peer-checked:text-on-secondary-fixed peer-checked:border-secondary peer-checked:font-bold transition-all text-xs font-medium">
-                        HIGH
-                      </div>
-                    </label>
-                    <label className="flex-1 cursor-pointer">
-                      <input
-                        name="severity"
-                        type="radio"
-                        className="peer sr-only"
-                        checked={formData.defectSeverity === "MEDIUM"}
-                        onChange={() => handleSeverityChange("MEDIUM")}
-                      />
-                      <div className="text-center py-2 px-1 rounded border border-outline-variant peer-checked:bg-surface-container-high peer-checked:text-on-surface peer-checked:border-outline transition-all text-xs font-medium">
-                        MED
-                      </div>
-                    </label>
-                  </div>
-                </div>
+                <SeveritySelector
+                  value={formData.defectSeverity}
+                  onChange={handleSeverityChange}
+                  options={[
+                    { key: "CRITICAL", label: "CRITICAL" },
+                    { key: "HIGH", label: "HIGH" },
+                    { key: "MEDIUM", label: "MED" },
+                  ]}
+                />
               </div>
 
               {/* Timing */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="dueDate"
-                  >
-                    Start Date/Time
-                  </label>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="dueDate">Target Date / Time</Label>
+                  <Input
+                    id="dueDate"
+                    type="datetime-local"
                     name="dueDate"
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none font-mono text-sm"
-                    id="dueDate"
-                    type="datetime-local"
+                    className="font-mono"
                   />
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="requestedDurationMin"
-                  >
-                    Duration (mins)
-                  </label>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="requestedDurationMin">Req. Duration (Mins)</Label>
+                  <Input
+                    id="requestedDurationMin"
+                    type="number"
                     name="requestedDurationMin"
                     value={formData.requestedDurationMin}
                     onChange={handleChange}
                     required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none font-mono text-sm"
-                    id="requestedDurationMin"
-                    placeholder="120"
-                    type="number"
+                    placeholder="e.g. 60"
+                    className="font-mono"
                   />
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label
-                    className="text-xs font-medium text-on-surface-variant uppercase"
-                    htmlFor="requestedCrewSize"
-                  >
-                    Crew Size
-                  </label>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="requestedCrewSize">Req. Crew Size</Label>
+                  <Input
+                    id="requestedCrewSize"
+                    type="number"
                     name="requestedCrewSize"
                     value={formData.requestedCrewSize}
                     onChange={handleChange}
                     required
-                    className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none font-mono text-sm"
-                    id="requestedCrewSize"
-                    placeholder="4"
-                    type="number"
+                    placeholder="e.g. 2"
+                    className="font-mono"
                   />
                 </div>
               </div>
 
-              {/* S&T Specific Toggle */}
-              <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-lg border border-outline-variant/50">
-                <div>
-                  <h4 className="text-lg font-semibold text-on-surface">
-                    Disconnection Required
-                  </h4>
-                  <p className="text-xs font-medium text-on-surface-variant mt-1">
-                    Isolate signaling asset from block system during work.
+              {/* Toggles */}
+              <div className="flex items-center justify-between p-4 rounded-lg bg-surface-container-low border border-outline-variant">
+                <div className="space-y-0.5">
+                  <Label htmlFor="disconnectionRequired" className="font-semibold text-on-surface cursor-pointer">
+                    Disconnection Required (S&T Interlocking)
+                  </Label>
+                  <p className="text-xs text-on-surface-variant">
+                    Requires power/signal disconnection approval before block grant
                   </p>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    name="disconnectionRequired"
-                    checked={formData.disconnectionRequired}
-                    onChange={handleChange}
-                    type="checkbox"
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-secondary-container"></div>
-                  <span className="ml-3 text-xs uppercase font-bold text-on-surface">
-                    Yes / No
-                  </span>
-                </label>
+                <Switch
+                  id="disconnectionRequired"
+                  checked={formData.disconnectionRequired}
+                  onCheckedChange={handleDisconnectionChange}
+                />
               </div>
 
               {/* Remarks */}
-              <div className="flex flex-col gap-1">
-                <label
-                  className="text-xs font-medium text-on-surface-variant uppercase"
-                  htmlFor="remarks"
-                >
-                  Remarks
-                </label>
-                <textarea
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="remarks">Remarks / Special Instructions</Label>
+                <Textarea
+                  id="remarks"
                   name="remarks"
                   value={formData.remarks}
                   onChange={handleChange}
-                  className="border border-outline-variant rounded bg-transparent px-3 py-2 text-on-surface focus:border-secondary-container focus:ring-1 focus:ring-secondary-container outline-none resize-none text-sm"
-                  id="remarks"
-                  placeholder="Provide any additional operational context..."
-                  rows="3"
-                ></textarea>
+                  placeholder="Enter any specific localized constraints or safety protocols..."
+                  rows={3}
+                />
               </div>
             </form>
-          </div>
+          </Card>
         </div>
 
-        {/* Right Sidebar (Col span 4) */}
-        <div className="w-full xl:w-[380px] flex flex-col gap-4 shrink-0">
-          {/* Dynamic Summary Card */}
-          <div className="bg-surface-container-highest rounded-xl p-6 border border-outline-variant/50 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary-container opacity-5 rounded-bl-full pointer-events-none"></div>
-            <h3 className="text-xl font-semibold text-on-surface border-b border-outline-variant/30 pb-3 mb-4">
-              Request Summary
-            </h3>
-            <div className="space-y-3 text-sm">
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Asset:</span>
-                <span className="font-mono font-bold text-on-surface">
-                  {formData.assetId || "--"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Type:</span>
-                <span className="text-on-surface font-medium text-right max-w-[150px] truncate">
-                  {formData.workType || "--"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-on-surface-variant">Severity:</span>
-                <span
-                  className={`font-medium ${formData.defectSeverity === "CRITICAL" ? "text-error" : formData.defectSeverity === "HIGH" ? "text-secondary-container" : "text-on-surface"}`}
-                >
-                  {formData.defectSeverity}
-                </span>
-              </div>
-              <div className="flex justify-between text-secondary font-medium">
-                <span>Disconnection:</span>
-                <span
-                  className={formData.disconnectionRequired ? "text-error" : ""}
-                >
-                  {formData.disconnectionRequired ? "REQUIRED" : "Pending"}
-                </span>
-              </div>
-            </div>
-          </div>
+        {/* Right Column: Dynamic Summary & Flow */}
+        <div className="w-full xl:w-80 flex flex-col gap-6 shrink-0">
+          <MaintenanceSummary title="Request Summary" items={stSummaryItems} />
 
-          <button
+          <Button
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className={`w-full text-on-secondary-container hover:bg-secondary transition-colors duration-200 rounded-lg px-8 py-4 shadow-md text-xs uppercase tracking-wider font-bold flex items-center justify-center gap-2 ${isSubmitting ? "bg-outline text-white" : "bg-secondary-container text-white"}`}
+            className="w-full h-14 font-bold text-xs uppercase tracking-wider shadow-md flex items-center justify-center gap-2"
           >
-            <span className="material-symbols-outlined">
-              {isSubmitting ? "hourglass_empty" : "send"}
-            </span>
-            {isSubmitting ? "SUBMITTING..." : "SUBMIT S&T MAINTENANCE TASK"}
-          </button>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                SUBMITTING...
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" />
+                SUBMIT S&T MAINTENANCE TASK
+              </>
+            )}
+          </Button>
 
-          {/* AI Processing Pipeline */}
-          <div className="bg-primary-container text-on-primary-container rounded-xl p-6 shadow-sm flex-1 mt-2">
-            <h3 className="text-xl font-semibold text-surface-bright mb-6 flex items-center gap-2">
-              <span className="material-symbols-outlined text-tertiary-fixed-dim">
-                memory
-              </span>
-              System Flow
-            </h3>
-            <div className="relative pl-6 border-l-2 border-outline-variant/20 space-y-8 text-xs font-medium">
-              <div className="relative">
-                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-outline-variant flex items-center justify-center ring-4 ring-primary-container"></div>
-                <div className="text-surface-bright/50 uppercase tracking-widest mb-1">
-                  Step 1
-                </div>
-                <div className="text-surface-bright font-bold">
-                  SMMS DATA SUBMITTED
-                </div>
-                <div className="text-on-primary-container/70 text-[10px] mt-1">
-                  Awaiting form completion.
-                </div>
-              </div>
-
-              <div className="relative">
-                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-surface-container-highest/20 flex items-center justify-center ring-4 ring-primary-container border border-outline-variant/30"></div>
-                <div className="text-surface-bright/50 uppercase tracking-widest mb-1">
-                  Step 2
-                </div>
-                <div className="text-surface-bright opacity-50">
-                  BACKEND VALIDATION
-                </div>
-              </div>
-
-              <div className="relative">
-                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-surface-container-highest/20 flex items-center justify-center ring-4 ring-primary-container border border-outline-variant/30"></div>
-                <div className="text-tertiary-fixed-dim/50 uppercase tracking-widest mb-1 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[14px]">
-                    auto_awesome
-                  </span>{" "}
-                  AI Module
-                </div>
-                <div className="text-surface-bright opacity-50">
-                  AI FAILURE RISK
-                </div>
-              </div>
-            </div>
-          </div>
+          <ProcessingPipeline title="System Flow" steps={stPipelineSteps} />
         </div>
       </div>
-    </SidebarLayout>
+    </SideBarLayout>
   );
 };
 

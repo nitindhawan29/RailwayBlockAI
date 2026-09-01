@@ -1,12 +1,43 @@
 import React, { useState } from "react";
-import SidebarLayout from "../components/layout/SidebarLayout";
-import { submitMaintenanceTask } from "../services/api";
+import SideBarLayout from "@/components/layout/SideBarLayout";
+import { submitMaintenanceTask } from "@/services/api";
+import { Card } from "@/components/ui/card";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { SeveritySelector } from "@/components/shared/SeveritySelector";
+import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
+import { 
+  Send, 
+  Loader2, 
+  CheckCircle2, 
+  AlertCircle, 
+  FileCheck, 
+  FileText, 
+  Settings2, 
+  ShieldCheck, 
+  Brain, 
+  ArrowUpDown 
+} from "lucide-react";
 
 const sectionMap = {
   "TRK-1049-A": "SEC-ALPHA-NW",
   "SWT-992-B": "SEC-JUNCTION-02",
   "BRG-400-X": "SEC-BRIDGE-MAIN",
 };
+
+const engineeringSteps = [
+  { title: "Form Input", icon: FileText },
+  { title: "Task Created", icon: Settings2 },
+  { title: "Backend Val.", icon: ShieldCheck },
+  { title: "AI Risk Analysis", icon: Brain },
+  { title: "Priority Calc.", icon: ArrowUpDown },
+];
 
 const EngineeringPage = () => {
   // 1. Form State
@@ -35,8 +66,7 @@ const EngineeringPage = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleAssetChange = (e) => {
-    const selectedAsset = e.target.value;
+  const handleAssetChange = (selectedAsset) => {
     setFormData((prev) => ({
       ...prev,
       assetId: selectedAsset,
@@ -44,12 +74,16 @@ const EngineeringPage = () => {
     }));
   };
 
+  const handleWorkTypeChange = (selectedType) => {
+    setFormData((prev) => ({ ...prev, workType: selectedType }));
+  };
+
   const handleSeverityChange = (severity) => {
     setFormData((prev) => ({ ...prev, defectSeverity: severity }));
   };
 
-  const toggleMachineReq = () => {
-    setFormData((prev) => ({ ...prev, machineReq: !prev.machineReq }));
+  const handleMachineReqChange = (checked) => {
+    setFormData((prev) => ({ ...prev, machineReq: checked }));
   };
 
   // 4. Backend Integration & Animated Submission
@@ -109,8 +143,7 @@ const EngineeringPage = () => {
   };
 
   return (
-    <SidebarLayout departmentName="ENGINEERING">
-      {/* WRAPPER FIX: This div forces the layout into a vertical column, preventing the squished row effect */}
+    <SideBarLayout departmentName="ENGINEERING">
       <div className="w-full flex flex-col gap-6">
         {/* Page Header */}
         <div className="mb-2">
@@ -125,62 +158,59 @@ const EngineeringPage = () => {
         {/* Bento Layout Grid */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Left: Form Card */}
-          <div className="xl:col-span-8 bg-surface-container-lowest rounded-xl shadow-md p-6 border border-outline-variant/30 relative overflow-hidden">
+          <Card className="xl:col-span-8 shadow-md p-6 border-outline-variant/30 relative overflow-hidden bg-surface-container-lowest">
             {/* Top orange accent bar */}
             <div className="absolute top-0 left-0 w-full h-1 bg-secondary-container"></div>
 
             {statusMsg && (
-              <div
-                className={`p-4 mb-6 rounded-lg font-bold text-sm ${statusMsg.type === "success" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}
+              <Alert
+                variant={statusMsg.type === "success" ? "success" : "destructive"}
+                className="mb-6"
               >
-                {statusMsg.text}
-              </div>
+                {statusMsg.type === "success" ? (
+                  <CheckCircle2 className="h-4 w-4" />
+                ) : (
+                  <AlertCircle className="h-4 w-4" />
+                )}
+                <AlertTitle>
+                  {statusMsg.type === "success" ? "Success" : "Error"}
+                </AlertTitle>
+                <AlertDescription>{statusMsg.text}</AlertDescription>
+              </Alert>
             )}
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
               {/* Row 1: Asset ID */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Asset ID
-                  </label>
-                  <div className="relative">
-                    <select
-                      name="assetId"
-                      value={formData.assetId}
-                      onChange={handleAssetChange}
-                      required
-                      className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all appearance-none pr-10"
-                    >
-                      <option disabled value="">
-                        Search & Select Asset...
-                      </option>
-                      <option value="TRK-1049-A">
+                  <Label htmlFor="assetId">Asset ID</Label>
+                  <Select value={formData.assetId} onValueChange={handleAssetChange}>
+                    <SelectTrigger id="assetId">
+                      <SelectValue placeholder="Search & Select Asset..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="TRK-1049-A">
                         TRK-1049-A (Mainline Alpha)
-                      </option>
-                      <option value="SWT-992-B">
+                      </SelectItem>
+                      <SelectItem value="SWT-992-B">
                         SWT-992-B (Switch Junction B)
-                      </option>
-                      <option value="BRG-400-X">
+                      </SelectItem>
+                      <SelectItem value="BRG-400-X">
                         BRG-400-X (Steel Truss Bridge)
-                      </option>
-                    </select>
-                    <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">
-                      expand_more
-                    </span>
-                  </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Section ID (Auto-filled)
-                  </label>
-                  <input
+                  <Label htmlFor="sectionId">Section ID (Auto-filled)</Label>
+                  <Input
+                    id="sectionId"
                     type="text"
                     name="sectionId"
                     value={formData.sectionId}
                     readOnly
                     placeholder="Awaiting Asset Selection..."
-                    className="w-full border border-outline-variant/50 rounded bg-surface-container-low px-3 py-2 text-sm text-on-surface-variant cursor-not-allowed outline-none"
+                    className="bg-surface-container-low cursor-not-allowed text-on-surface-variant border-outline-variant/50"
                   />
                 </div>
               </div>
@@ -188,97 +218,68 @@ const EngineeringPage = () => {
               {/* Row 2: Work Type & Severity */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Work Type
-                  </label>
-                  <div className="relative">
-                    <select
-                      name="workType"
-                      value={formData.workType}
-                      onChange={handleChange}
-                      required
-                      className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all appearance-none pr-10"
-                    >
-                      <option value="Track Tamping">Track Tamping</option>
-                      <option value="Track Renewal">Track Renewal</option>
-                      <option value="Ballast Cleaning">Ballast Cleaning</option>
-                      <option value="Rail Grinding">Rail Grinding</option>
-                      <option value="Switch Inspection">
-                        Switch Inspection
-                      </option>
-                    </select>
-                    <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">
-                      expand_more
-                    </span>
-                  </div>
+                  <Label htmlFor="workType">Work Type</Label>
+                  <Select value={formData.workType} onValueChange={handleWorkTypeChange}>
+                    <SelectTrigger id="workType">
+                      <SelectValue placeholder="Select Work Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Track Tamping">Track Tamping</SelectItem>
+                      <SelectItem value="Track Renewal">Track Renewal</SelectItem>
+                      <SelectItem value="Ballast Cleaning">Ballast Cleaning</SelectItem>
+                      <SelectItem value="Rail Grinding">Rail Grinding</SelectItem>
+                      <SelectItem value="Switch Inspection">Switch Inspection</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Defect Severity
-                  </label>
-                  <div className="flex gap-2">
-                    {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((level) => (
-                      <button
-                        key={level}
-                        type="button"
-                        onClick={() => handleSeverityChange(level)}
-                        className={`flex-1 py-2 rounded border border-outline-variant text-[12px] font-medium text-center transition-colors 
-                        ${
-                          formData.defectSeverity === level
-                            ? level === "CRITICAL"
-                              ? "text-error font-bold border-error"
-                              : level === "HIGH"
-                                ? "text-secondary font-bold border-secondary"
-                                : "bg-surface-container-high border-outline text-on-surface font-bold"
-                            : "hover:bg-surface-variant text-on-surface"
-                        }`}
-                      >
-                        {level}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <SeveritySelector
+                  value={formData.defectSeverity}
+                  onChange={handleSeverityChange}
+                  options={[
+                    { key: "LOW", label: "LOW" },
+                    { key: "MEDIUM", label: "MEDIUM" },
+                    { key: "HIGH", label: "HIGH" },
+                    { key: "CRITICAL", label: "CRITICAL" },
+                  ]}
+                />
               </div>
 
               {/* Row 3: Timings */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-outline-variant/30">
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Due Date
-                  </label>
-                  <input
+                  <Label htmlFor="dueDate">Due Date</Label>
+                  <Input
+                    id="dueDate"
                     type="date"
                     name="dueDate"
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
-                    className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all font-mono"
+                    className="font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Earliest Start
-                  </label>
-                  <input
+                  <Label htmlFor="earlyStart">Earliest Start</Label>
+                  <Input
+                    id="earlyStart"
                     type="time"
                     name="earlyStart"
                     value={formData.earlyStart}
                     onChange={handleChange}
                     required
-                    className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all font-mono"
+                    className="font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Latest Finish
-                  </label>
-                  <input
+                  <Label htmlFor="lateFinish">Latest Finish</Label>
+                  <Input
+                    id="lateFinish"
                     type="time"
                     name="lateFinish"
                     value={formData.lateFinish}
                     onChange={handleChange}
                     required
-                    className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all font-mono"
+                    className="font-mono"
                   />
                 </div>
               </div>
@@ -286,92 +287,86 @@ const EngineeringPage = () => {
               {/* Row 4: Logistics */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Req. Duration (Mins)
-                  </label>
-                  <input
+                  <Label htmlFor="duration">Req. Duration (Mins)</Label>
+                  <Input
+                    id="duration"
                     type="number"
                     name="duration"
                     value={formData.duration}
                     onChange={handleChange}
                     required
                     placeholder="e.g. 120"
-                    className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all font-mono"
+                    className="font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                    Req. Crew Size
-                  </label>
-                  <input
+                  <Label htmlFor="crewSize">Req. Crew Size</Label>
+                  <Input
+                    id="crewSize"
                     type="number"
                     name="crewSize"
                     value={formData.crewSize}
                     onChange={handleChange}
                     required
                     placeholder="e.g. 4"
-                    className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all font-mono"
+                    className="font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-2 justify-center pt-6">
-                  <label
-                    className="flex items-center gap-3 cursor-pointer group"
-                    onClick={toggleMachineReq}
-                  >
-                    <div className="relative">
-                      {/* Orange pill toggle */}
-                      <div
-                        className={`block w-10 h-6 rounded-full transition-colors ${formData.machineReq ? "bg-secondary-container" : "bg-outline-variant"}`}
-                      ></div>
-                      <div
-                        className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${formData.machineReq ? "translate-x-4" : ""}`}
-                      ></div>
-                    </div>
-                    <span className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      id="machineReq"
+                      checked={formData.machineReq}
+                      onCheckedChange={handleMachineReqChange}
+                    />
+                    <Label htmlFor="machineReq" className="cursor-pointer">
                       Machine Required
-                    </span>
-                  </label>
+                    </Label>
+                  </div>
                 </div>
               </div>
 
               {/* Row 5: Remarks */}
               <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-on-surface-variant uppercase tracking-wider">
-                  Remarks / Safety Notes
-                </label>
-                <textarea
+                <Label htmlFor="remarks">Remarks / Safety Notes</Label>
+                <Textarea
+                  id="remarks"
                   name="remarks"
                   value={formData.remarks}
                   onChange={handleChange}
-                  rows="3"
+                  rows={3}
                   placeholder="Enter special instructions, adjacent track statuses, or known hazards..."
-                  className="w-full border border-outline-variant rounded bg-transparent px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-2 focus:border-secondary-container transition-all resize-none"
-                ></textarea>
+                />
               </div>
 
               {/* Submit Action */}
               <div className="pt-4 flex justify-end">
-                <button
+                <Button
                   type="submit"
                   disabled={isSubmitting}
-                  className={`font-bold text-xs uppercase tracking-wider py-3 px-8 rounded-lg shadow-sm transition-all flex items-center gap-2 ${isSubmitting ? "bg-outline-variant text-white cursor-wait" : "bg-secondary-container text-on-secondary-container hover:shadow-md hover:bg-[#e07000]"}`}
+                  className="font-bold text-xs uppercase tracking-wider py-3 px-8 shadow-sm transition-all"
                 >
-                  <span className="material-symbols-outlined">
-                    {isSubmitting ? "sync" : "send"}
-                  </span>
-                  {isSubmitting ? "PROCESSING..." : "Submit Engineering Task"}
-                </button>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      PROCESSING...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Submit Engineering Task
+                    </>
+                  )}
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
 
           {/* Right: Summary Panel */}
           <div className="xl:col-span-4 flex flex-col gap-6">
-            <div className="bg-surface-container-lowest rounded-xl shadow-md p-6 border border-outline-variant/30 flex-1 flex flex-col">
+            <Card className="shadow-md p-6 border-outline-variant/30 flex-1 flex flex-col bg-surface-container-lowest">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-outline-variant/30">
-                <span className="material-symbols-outlined text-secondary">
-                  fact_check
-                </span>
+                <FileCheck className="h-5 w-5 text-secondary" />
                 <h3 className="text-xl font-semibold text-on-surface">
                   Maintenance Summary
                 </h3>
@@ -398,11 +393,17 @@ const EngineeringPage = () => {
                 </div>
                 <div className="flex justify-between items-center py-2 border-y border-outline-variant/20 my-1">
                   <span className="text-on-surface-variant">Severity:</span>
-                  <span
-                    className={`text-[12px] font-medium px-2 py-1 rounded ${formData.defectSeverity === "CRITICAL" ? "text-error font-bold" : formData.defectSeverity === "HIGH" ? "text-secondary font-bold" : "bg-surface-container-high text-on-surface"}`}
+                  <Badge
+                    variant={
+                      formData.defectSeverity === "CRITICAL"
+                        ? "critical"
+                        : formData.defectSeverity === "HIGH"
+                        ? "default"
+                        : "secondary"
+                    }
                   >
                     {formData.defectSeverity}
-                  </span>
+                  </Badge>
                 </div>
                 <div className="grid grid-cols-2 gap-4 my-2">
                   <div>
@@ -441,109 +442,21 @@ const EngineeringPage = () => {
                   }}
                 ></div>
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="bg-surface/90 px-3 py-1 rounded shadow-sm border border-outline-variant/30 text-[10px] font-mono font-medium text-on-surface-variant">
+                  <Badge variant="outline" className="bg-surface/90 font-mono">
                     {formData.sectionId || "SEC-GEOLOC-ACTIVE"}
-                  </div>
+                  </Badge>
                 </div>
               </div>
-            </div>
+            </Card>
           </div>
         </div>
 
         {/* Bottom Processing Status Area (Stepper) */}
-        <div className="bg-surface-container-lowest rounded-xl shadow-md p-6 border border-outline-variant/30 mt-2 overflow-hidden">
-          <div className="flex justify-between items-center relative max-w-4xl mx-auto">
-            {/* Connecting Line Background */}
-            <div className="absolute left-10 right-10 top-1/2 h-0.5 bg-outline-variant/40 -z-10 -translate-y-1/2"></div>
-            {/* Connecting Line Progress (Animated) */}
-            <div
-              className="absolute left-10 top-1/2 h-0.5 bg-secondary-container -z-10 -translate-y-1/2 transition-all duration-700 ease-in-out"
-              style={{ width: `${(currentStep - 1) * 25}%` }}
-            ></div>
-
-            {/* Step 1 */}
-            <div
-              className={`flex flex-col items-center gap-2 transition-all duration-500 ${currentStep >= 1 ? "opacity-100" : "opacity-40 grayscale"}`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${currentStep >= 1 ? "border-secondary-container bg-secondary-container/10 text-secondary-container" : "border-outline-variant bg-surface text-outline"}`}
-              >
-                <span className="material-symbols-outlined text-sm font-bold">
-                  draft
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-on-surface uppercase tracking-wider">
-                Form Input
-              </span>
-            </div>
-
-            {/* Step 2 */}
-            <div
-              className={`flex flex-col items-center gap-2 transition-all duration-500 ${currentStep >= 2 ? "opacity-100" : "opacity-40 grayscale"}`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${currentStep >= 2 ? "border-secondary-container bg-secondary-container/10 text-secondary-container" : "border-outline-variant bg-surface text-outline"}`}
-              >
-                <span className="material-symbols-outlined text-sm font-bold">
-                  settings_b_roll
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-on-surface uppercase tracking-wider">
-                Task Created
-              </span>
-            </div>
-
-            {/* Step 3 */}
-            <div
-              className={`flex flex-col items-center gap-2 transition-all duration-500 ${currentStep >= 3 ? "opacity-100" : "opacity-40 grayscale"}`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${currentStep >= 3 ? "border-secondary-container bg-secondary-container/10 text-secondary-container" : "border-outline-variant bg-surface text-outline"}`}
-              >
-                <span className="material-symbols-outlined text-sm font-bold">
-                  verified
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-on-surface uppercase tracking-wider">
-                Backend Val.
-              </span>
-            </div>
-
-            {/* Step 4 */}
-            <div
-              className={`flex flex-col items-center gap-2 transition-all duration-500 ${currentStep >= 4 ? "opacity-100" : "opacity-40 grayscale"}`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${currentStep >= 4 ? "border-secondary-container bg-secondary-container/10 text-secondary-container" : "border-outline-variant bg-surface text-outline"}`}
-              >
-                <span className="material-symbols-outlined text-sm font-bold">
-                  psychology
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-on-surface uppercase tracking-wider">
-                AI Risk Analysis
-              </span>
-            </div>
-
-            {/* Step 5 */}
-            <div
-              className={`flex flex-col items-center gap-2 transition-all duration-500 ${currentStep >= 5 ? "opacity-100" : "opacity-40 grayscale"}`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${currentStep >= 5 ? "border-secondary-container bg-secondary-container/10 text-secondary-container" : "border-outline-variant bg-surface text-outline"}`}
-              >
-                <span className="material-symbols-outlined text-sm font-bold">
-                  sort
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-on-surface uppercase tracking-wider">
-                Priority Calc.
-              </span>
-            </div>
-          </div>
-        </div>
+        <Card className="shadow-md p-6 border-outline-variant/30 mt-2 overflow-hidden bg-surface-container-lowest">
+          <WorkflowStepper steps={engineeringSteps} currentStep={currentStep} />
+        </Card>
       </div>
-    </SidebarLayout>
+    </SideBarLayout>
   );
 };
 

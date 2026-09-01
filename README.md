@@ -22,3 +22,7 @@ python -m venv .venv
 ## CP-3 duration reservation
 
 Duration reservation uses the predicted duration and computes `ceil(predicted * overrunProbability * 0.5)`, adds that buffer to obtain the effective duration, then rounds upward through `SolverTimeGrid`. Requested duration is not currently part of the formula, and no scheduling logic exists yet. The explicit formula gives 145 reserved minutes for a 132-minute prediction, 0.18 overrun probability, and five-minute grid; an older 140-minute integration example is inconsistent with that formula.
+
+## CP-4 Shadow Block candidates
+
+Every task produces one singleton candidate, with additional valid two- and three-task cross-department candidates. Same section alone is not sufficient: grouped tasks need a common grid-feasible window, use the maximum CP-3 reservation rather than a sum, and include at most one task per exact department string under the conservative V1 assumption. Same-department parallelism is not assumed. Resource feasibility is deferred to CP-7, corridor-window mapping is not yet applied, and no CP-SAT scheduling exists yet.

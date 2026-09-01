@@ -16,7 +16,8 @@
     "data:profile": "node scripts/profilePrototypeData.js",
     "data:import": "node scripts/importPrototypeData.js",
     "data:verify": "node scripts/verifyImportedData.js",
-    "verify:stage9": "node scripts/verifyStage9.js"
+    "verify:stage9": "node scripts/verifyStage9.js",
+    "verify:stage10": "node scripts/verifyStage10.js"
   },
   "keywords": [],
   "author": "",
@@ -25,6 +26,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "7.10.0",
+    "axios": "^1.20.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

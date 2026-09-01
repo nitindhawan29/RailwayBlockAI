@@ -2,12 +2,25 @@ const errorHandler = (err, req, res, next) => {
     const status = err.status || 500;
 
     if (status >= 500) {
-        console.error(err);
+        if (err.expose === true && typeof err.code === "string") {
+            console.error("[api-error]", JSON.stringify({
+                code: err.code,
+                status,
+                path: req.originalUrl,
+            }));
+        } else {
+            console.error(err);
+        }
     }
+
+    const exposeMessage = status < 500 || err.expose === true;
 
     res.status(status).json({
         success: false,
-        message: status >= 500 ? "Internal server error" : err.message
+        message: exposeMessage ? err.message : "Internal server error",
+        ...(err.expose === true && typeof err.code === "string" && {
+            code: err.code,
+        }),
     });
 };
 

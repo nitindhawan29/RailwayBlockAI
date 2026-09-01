@@ -18,3 +18,7 @@ python -m venv .venv
 ## CP-2 deterministic time grid
 
 `SolverTimeGrid` converts aware datetimes relative to the planning-horizon start into integer solver slots using a configurable grid with a five-minute weekly default. Feasible windows round inward, occupancy intervals round outward, and durations round upward. Negative raw offsets are preserved; horizon clipping and scheduling logic are not implemented yet.
+
+## CP-3 duration reservation
+
+Duration reservation uses the predicted duration and computes `ceil(predicted * overrunProbability * 0.5)`, adds that buffer to obtain the effective duration, then rounds upward through `SolverTimeGrid`. Requested duration is not currently part of the formula, and no scheduling logic exists yet. The explicit formula gives 145 reserved minutes for a 132-minute prediction, 0.18 overrun probability, and five-minute grid; an older 140-minute integration example is inconsistent with that formula.

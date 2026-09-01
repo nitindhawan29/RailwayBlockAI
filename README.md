@@ -14,3 +14,7 @@ python -m venv .venv
 ## CP-1 schema boundary
 
 `optimizer/schemas.py` validates the enriched planner input and solver-result JSON boundary. It does not implement railway scheduling logic. All timestamps must include timezone information. Department remains a validated string because canonical labels are not yet frozen, and resource location/time semantics are intentionally deferred.
+
+## CP-2 deterministic time grid
+
+`SolverTimeGrid` converts aware datetimes relative to the planning-horizon start into integer solver slots using a configurable grid with a five-minute weekly default. Feasible windows round inward, occupancy intervals round outward, and durations round upward. Negative raw offsets are preserved; horizon clipping and scheduling logic are not implemented yet.

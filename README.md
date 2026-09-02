@@ -26,3 +26,7 @@ Duration reservation uses the predicted duration and computes `ceil(predicted * 
 ## CP-4 Shadow Block candidates
 
 Every task produces one singleton candidate, with additional valid two- and three-task cross-department candidates. Same section alone is not sufficient: grouped tasks need a common grid-feasible window, use the maximum CP-3 reservation rather than a sum, and include at most one task per exact department string under the conservative V1 assumption. Same-department parallelism is not assumed. Resource feasibility is deferred to CP-7, corridor-window mapping is not yet applied, and no CP-SAT scheduling exists yet.
+
+## CP-5 basic CP-SAT scheduling
+
+CP-5 is the first real OR-Tools CP-SAT model. Only candidates that remain feasible after clipping their windows to the exact planning horizon receive optional intervals. Each task can appear at most once, same-section maintenance intervals cannot overlap, and different sections may schedule simultaneously. The internal `BASIC_COVERAGE` objective maximizes scheduled tasks first and minimizes selected block count second; it is not a product strategy such as `BALANCED` or `CRITICAL_FIRST`. Train traffic, resources, fixed blocks, and replanning are not included yet.

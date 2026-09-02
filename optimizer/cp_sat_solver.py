@@ -4,12 +4,22 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import cast
 
 from ortools.sat.python import cp_model
 
 from optimizer.grouping import ShadowBlockCandidate
-from optimizer.schemas import FreightForecast, SolverStatus, TrainMovement
+from optimizer.schemas import (
+    AvailableResource,
+    FreightForecast,
+    PlanningTask,
+    SolverStatus,
+    TrainMovement,
+)
 from optimizer.time_utils import SolverTimeGrid
+
+
+_TOWER_WAGON_RESOURCE_TYPE = "TOWER_WAGON"
 
 
 @dataclass(frozen=True)
@@ -32,6 +42,31 @@ class BasicScheduleResult:
 
     solver_status: SolverStatus
     selected_candidates: tuple[BasicScheduledCandidate, ...]
+    scheduled_task_count: int
+    selected_block_count: int
+
+
+@dataclass(frozen=True)
+class ResourceScheduledCandidate:
+    """A selected maintenance candidate with physical resource assignments."""
+
+    candidate_id: str
+    section_id: str
+    task_ids: tuple[str, ...]
+    start_slot: int
+    end_slot: int
+    reserved_slots: int
+    reserved_duration_min: int
+    block_types: tuple[str, ...]
+    resource_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ResourceScheduleResult:
+    """The internal CP-7 resource-aware maintenance schedule result."""
+
+    solver_status: SolverStatus
+    selected_candidates: tuple[ResourceScheduledCandidate, ...]
     scheduled_task_count: int
     selected_block_count: int
 
@@ -82,6 +117,17 @@ def map_cp_sat_status(status: cp_model.CpSolverStatus | int) -> SolverStatus:
 
 def _empty_result(status: SolverStatus = SolverStatus.OPTIMAL) -> BasicScheduleResult:
     return BasicScheduleResult(
+        solver_status=status,
+        selected_candidates=(),
+        scheduled_task_count=0,
+        selected_block_count=0,
+    )
+
+
+def _empty_resource_result(
+    status: SolverStatus = SolverStatus.OPTIMAL,
+) -> ResourceScheduleResult:
+    return ResourceScheduleResult(
         solver_status=status,
         selected_candidates=(),
         scheduled_task_count=0,
@@ -246,6 +292,80 @@ def _traffic_occupancies(
     return tuple(occupancies)
 
 
+def _task_lookup(tasks: Sequence[PlanningTask]) -> dict[str, PlanningTask]:
+    if isinstance(tasks, (str, bytes)) or not isinstance(tasks, Sequence):
+        raise TypeError("tasks must be a sequence of PlanningTask objects")
+
+    validated: list[PlanningTask] = []
+    task_ids: set[str] = set()
+    for index, task in enumerate(tasks):
+        if not isinstance(task, PlanningTask):
+            raise TypeError(f"tasks[{index}] must be a PlanningTask")
+        if task.task_id in task_ids:
+            raise ValueError("task IDs must be unique")
+        task_ids.add(task.task_id)
+        validated.append(task)
+    return {
+        task.task_id: task
+        for task in sorted(validated, key=lambda task: task.task_id)
+    }
+
+
+def _eligible_tower_wagon_ids(
+    available_resources: Sequence[AvailableResource],
+) -> tuple[str, ...]:
+    if isinstance(available_resources, (str, bytes)) or not isinstance(
+        available_resources,
+        Sequence,
+    ):
+        raise TypeError(
+            "available_resources must be a sequence of AvailableResource objects"
+        )
+
+    validated: list[AvailableResource] = []
+    resource_ids: set[str] = set()
+    for index, resource in enumerate(available_resources):
+        if not isinstance(resource, AvailableResource):
+            raise TypeError(
+                f"available_resources[{index}] must be an AvailableResource"
+            )
+        if resource.resource_id in resource_ids:
+            raise ValueError("resource IDs must be unique")
+        resource_ids.add(resource.resource_id)
+        validated.append(resource)
+
+    canonical_resources = sorted(
+        validated,
+        key=lambda resource: (resource.resource_type, resource.resource_id),
+    )
+    return tuple(
+        resource.resource_id
+        for resource in canonical_resources
+        if resource.resource_type == _TOWER_WAGON_RESOURCE_TYPE
+    )
+
+
+def _tower_wagon_requirements(
+    candidates: Sequence[ShadowBlockCandidate],
+    tasks_by_id: dict[str, PlanningTask],
+) -> dict[str, int]:
+    requirements: dict[str, int] = {}
+    for candidate in candidates:
+        missing_task_ids = tuple(
+            task_id for task_id in candidate.task_ids if task_id not in tasks_by_id
+        )
+        if missing_task_ids:
+            raise ValueError(
+                f"candidate {candidate.candidate_id!r} references unknown task ID "
+                f"{missing_task_ids[0]!r}"
+            )
+        requirements[candidate.candidate_id] = sum(
+            tasks_by_id[task_id].tower_wagon_required
+            for task_id in candidate.task_ids
+        )
+    return requirements
+
+
 def solve_basic_schedule(
     candidates: Sequence[ShadowBlockCandidate],
     time_grid: SolverTimeGrid,
@@ -259,12 +379,17 @@ def solve_basic_schedule(
     the number of selected maintenance blocks second.
     """
 
-    return _solve_schedule(
-        candidates,
-        time_grid,
-        horizon_end,
-        train_movements=(),
-        freight_forecasts=(),
+    return cast(
+        BasicScheduleResult,
+        _solve_schedule(
+            candidates,
+            time_grid,
+            horizon_end,
+            train_movements=(),
+            freight_forecasts=(),
+            resource_tasks=None,
+            available_resources=(),
+        ),
     )
 
 
@@ -277,12 +402,42 @@ def solve_traffic_protected_schedule(
 ) -> BasicScheduleResult:
     """Schedule maintenance without same-section passenger or freight overlap."""
 
-    return _solve_schedule(
-        candidates,
-        time_grid,
-        horizon_end,
-        train_movements=train_movements,
-        freight_forecasts=freight_forecasts,
+    return cast(
+        BasicScheduleResult,
+        _solve_schedule(
+            candidates,
+            time_grid,
+            horizon_end,
+            train_movements=train_movements,
+            freight_forecasts=freight_forecasts,
+            resource_tasks=None,
+            available_resources=(),
+        ),
+    )
+
+
+def solve_resource_protected_schedule(
+    candidates: Sequence[ShadowBlockCandidate],
+    tasks: Sequence[PlanningTask],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    available_resources: Sequence[AvailableResource] = (),
+    train_movements: Sequence[TrainMovement] = (),
+    freight_forecasts: Sequence[FreightForecast] = (),
+) -> ResourceScheduleResult:
+    """Schedule traffic-safe maintenance with tower-wagon assignments."""
+
+    return cast(
+        ResourceScheduleResult,
+        _solve_schedule(
+            candidates,
+            time_grid,
+            horizon_end,
+            train_movements=train_movements,
+            freight_forecasts=freight_forecasts,
+            resource_tasks=tasks,
+            available_resources=available_resources,
+        ),
     )
 
 
@@ -293,7 +448,9 @@ def _solve_schedule(
     *,
     train_movements: Sequence[TrainMovement],
     freight_forecasts: Sequence[FreightForecast],
-) -> BasicScheduleResult:
+    resource_tasks: Sequence[PlanningTask] | None,
+    available_resources: Sequence[AvailableResource],
+) -> BasicScheduleResult | ResourceScheduleResult:
     canonical_candidates = _validate_inputs(candidates, time_grid, horizon_end)
     traffic_records = _canonical_traffic_records(
         train_movements,
@@ -301,8 +458,18 @@ def _solve_schedule(
     )
     horizon_slots = time_grid.complete_horizon_slots(horizon_end)
     occupancies = _traffic_occupancies(traffic_records, time_grid, horizon_slots)
+    resource_mode = resource_tasks is not None
+    tower_wagon_requirements: dict[str, int] = {}
+    tower_wagon_ids: tuple[str, ...] = ()
+    if resource_mode:
+        tasks_by_id = _task_lookup(resource_tasks)
+        tower_wagon_ids = _eligible_tower_wagon_ids(available_resources)
+        tower_wagon_requirements = _tower_wagon_requirements(
+            canonical_candidates,
+            tasks_by_id,
+        )
     if not canonical_candidates:
-        return _empty_result()
+        return _empty_resource_result() if resource_mode else _empty_result()
 
     model = cp_model.CpModel()
     variables: list[_CandidateVariables] = []
@@ -348,7 +515,7 @@ def _solve_schedule(
         )
 
     if not variables:
-        return _empty_result()
+        return _empty_resource_result() if resource_mode else _empty_result()
 
     selections_by_task: dict[str, list[cp_model.IntVar]] = defaultdict(list)
     intervals_by_section: dict[str, list[cp_model.IntervalVar]] = defaultdict(list)
@@ -382,6 +549,50 @@ def _solve_schedule(
         ):
             model.add_no_overlap([candidate_variables.interval, traffic_interval])
 
+    assignments_by_candidate: dict[
+        str,
+        list[tuple[str, cp_model.IntVar]],
+    ] = defaultdict(list)
+    resource_intervals_by_id: dict[str, list[cp_model.IntervalVar]] = defaultdict(
+        list
+    )
+    if resource_mode:
+        for candidate_index, candidate_variables in enumerate(variables):
+            required = tower_wagon_requirements[
+                candidate_variables.candidate.candidate_id
+            ]
+            if required == 0:
+                continue
+
+            assignment_variables: list[cp_model.IntVar] = []
+            for resource_index, resource_id in enumerate(tower_wagon_ids):
+                assigned = model.new_bool_var(
+                    f"assign_{candidate_index}_{resource_index}"
+                )
+                resource_interval = model.new_optional_interval_var(
+                    candidate_variables.start,
+                    candidate_variables.candidate.reserved_slots,
+                    candidate_variables.end,
+                    assigned,
+                    f"resource_{candidate_index}_{resource_index}",
+                )
+                assignment_variables.append(assigned)
+                assignments_by_candidate[
+                    candidate_variables.candidate.candidate_id
+                ].append((resource_id, assigned))
+                resource_intervals_by_id[resource_id].append(resource_interval)
+
+            if assignment_variables:
+                model.add(
+                    sum(assignment_variables)
+                    == required * candidate_variables.selected
+                )
+            else:
+                model.add(candidate_variables.selected == 0)
+
+        for resource_id in sorted(resource_intervals_by_id):
+            model.add_no_overlap(resource_intervals_by_id[resource_id])
+
     task_weight = len(variables) + 1
     scheduled_task_count = sum(
         len(item.candidate.task_ids) * item.selected for item in variables
@@ -395,9 +606,60 @@ def _solve_schedule(
     status = solver.solve(model)
     solver_status = map_cp_sat_status(status)
     if solver_status not in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE):
-        return _empty_result(solver_status)
+        return (
+            _empty_resource_result(solver_status)
+            if resource_mode
+            else _empty_result(solver_status)
+        )
 
-    selected_candidates = tuple(
+    selected_variables = tuple(
+        item for item in variables if solver.value(item.selected)
+    )
+    if resource_mode:
+        resource_candidates = tuple(
+            sorted(
+                (
+                    ResourceScheduledCandidate(
+                        candidate_id=item.candidate.candidate_id,
+                        section_id=item.candidate.section_id,
+                        task_ids=item.candidate.task_ids,
+                        start_slot=solver.value(item.start),
+                        end_slot=solver.value(item.end),
+                        reserved_slots=item.candidate.reserved_slots,
+                        reserved_duration_min=item.candidate.reserved_duration_min,
+                        block_types=item.candidate.block_types,
+                        resource_ids=tuple(
+                            sorted(
+                                resource_id
+                                for resource_id, assigned in assignments_by_candidate[
+                                    item.candidate.candidate_id
+                                ]
+                                if solver.value(assigned)
+                            )
+                        ),
+                    )
+                    for item in selected_variables
+                ),
+                key=lambda candidate: (
+                    candidate.section_id,
+                    candidate.start_slot,
+                    candidate.candidate_id,
+                ),
+            )
+        )
+        resource_task_ids = {
+            task_id
+            for candidate in resource_candidates
+            for task_id in candidate.task_ids
+        }
+        return ResourceScheduleResult(
+            solver_status=solver_status,
+            selected_candidates=resource_candidates,
+            scheduled_task_count=len(resource_task_ids),
+            selected_block_count=len(resource_candidates),
+        )
+
+    basic_candidates = tuple(
         sorted(
             (
                 BasicScheduledCandidate(
@@ -410,8 +672,7 @@ def _solve_schedule(
                     reserved_duration_min=item.candidate.reserved_duration_min,
                     block_types=item.candidate.block_types,
                 )
-                for item in variables
-                if solver.value(item.selected)
+                for item in selected_variables
             ),
             key=lambda candidate: (
                 candidate.section_id,
@@ -422,12 +683,12 @@ def _solve_schedule(
     )
     unique_task_ids = {
         task_id
-        for candidate in selected_candidates
+        for candidate in basic_candidates
         for task_id in candidate.task_ids
     }
     return BasicScheduleResult(
         solver_status=solver_status,
-        selected_candidates=selected_candidates,
+        selected_candidates=basic_candidates,
         scheduled_task_count=len(unique_task_ids),
-        selected_block_count=len(selected_candidates),
+        selected_block_count=len(basic_candidates),
     )

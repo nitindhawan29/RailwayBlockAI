@@ -34,3 +34,7 @@ CP-5 is the first real OR-Tools CP-SAT model. Only candidates that remain feasib
 ## CP-6 passenger and freight protection
 
 Passenger movements and freight forecasts are hard section occupancy in V1. Traffic intervals round outward, are clipped to the exact solver horizon, and must not overlap inward-rounded maintenance on the same section; traffic on different sections remains independent. Overlapping traffic records do not invalidate the optimizer because maintenance is checked against each record without requiring traffic records to avoid one another. `BASIC_COVERAGE` is unchanged. Resource constraints and affected-train KPIs are not included yet.
+
+## CP-7 tower-wagon assignment
+
+Tower-wagon demand comes only from each task's `towerWagonRequired` flag, and every parallel requiring task contributes one physical wagon. Only the exact resource type `TOWER_WAGON` is assigned. Presence in `availableResources` means horizon-level availability in V1; `availabilityProbability` remains metadata and has no threshold. A physical resource ID cannot overlap itself across selected blocks, while location, travel time, availability intervals, crews, and `requestedCrewSize` allocation remain deferred. CP-6 traffic protection and `BASIC_COVERAGE` remain unchanged, and no final product strategy is implemented yet.

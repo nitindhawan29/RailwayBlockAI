@@ -9,10 +9,15 @@ from typing import cast
 from ortools.sat.python import cp_model
 
 from optimizer.grouping import ShadowBlockCandidate
+from optimizer.objectives import (
+    candidate_balanced_score_units,
+    candidate_critical_score_units,
+)
 from optimizer.schemas import (
     AvailableResource,
     FixedBlock,
     FreightForecast,
+    PlanningStrategy,
     PlanningTask,
     SolverStatus,
     TrainMovement,
@@ -148,6 +153,45 @@ def map_cp_sat_status(status: cp_model.CpSolverStatus | int) -> SolverStatus:
     """Map an OR-Tools CP-SAT status to the CP-1 solver status contract."""
 
     return _STATUS_MAP.get(status, SolverStatus.UNKNOWN)
+
+
+def _configured_solver() -> cp_model.CpSolver:
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 1
+    solver.parameters.random_seed = 0
+    return solver
+
+
+def _solve_lexicographically(
+    model: cp_model.CpModel,
+    phases: Sequence[tuple[bool, cp_model.LinearExpr | int]],
+) -> tuple[cp_model.CpSolver, SolverStatus]:
+    """Solve exact ordered objectives, refining only proven OPTIMAL phases."""
+
+    if not phases:
+        raise ValueError("at least one objective phase is required")
+
+    solver_status = SolverStatus.UNKNOWN
+    for index, (maximize, expression) in enumerate(phases):
+        if maximize:
+            model.maximize(expression)
+        else:
+            model.minimize(expression)
+
+        solver = _configured_solver()
+        solver_status = map_cp_sat_status(solver.solve(model))
+        if solver_status is not SolverStatus.OPTIMAL:
+            return solver, solver_status
+
+        if index < len(phases) - 1:
+            optimum = (
+                expression
+                if isinstance(expression, int)
+                else solver.value(expression)
+            )
+            model.add(expression == optimum)
+
+    return solver, solver_status
 
 
 def _empty_result(status: SolverStatus = SolverStatus.OPTIMAL) -> BasicScheduleResult:
@@ -507,6 +551,59 @@ def _canonical_fixed_blocks(
     return canonical, frozenset(fixed_task_ids), tuple(occupancies)
 
 
+def _strategy_objective_phases(
+    strategy: PlanningStrategy,
+    variables: Sequence[_CandidateVariables],
+    tasks_by_id: dict[str, PlanningTask],
+) -> tuple[tuple[bool, cp_model.LinearExpr | int], ...]:
+    scheduled_task_count = sum(
+        len(item.candidate.task_ids) * item.selected for item in variables
+    )
+    selected_block_count = sum(item.selected for item in variables)
+
+    if strategy is PlanningStrategy.BALANCED:
+        strategy_score = sum(
+            candidate_balanced_score_units(item.candidate, tasks_by_id)
+            * item.selected
+            for item in variables
+        )
+        return (
+            (True, strategy_score),
+            (True, scheduled_task_count),
+            (False, selected_block_count),
+        )
+
+    if strategy is PlanningStrategy.CRITICAL_FIRST:
+        strategy_score = sum(
+            candidate_critical_score_units(item.candidate, tasks_by_id)
+            * item.selected
+            for item in variables
+        )
+        return (
+            (True, strategy_score),
+            (True, scheduled_task_count),
+            (False, selected_block_count),
+        )
+
+    if strategy is PlanningStrategy.MAX_MAINTENANCE_CLEARANCE:
+        return (
+            (True, scheduled_task_count),
+            (False, selected_block_count),
+        )
+
+    if strategy is PlanningStrategy.MAX_TRAIN_AVAILABILITY:
+        maintenance_closure_slots = sum(
+            item.candidate.reserved_slots * item.selected for item in variables
+        )
+        return (
+            (True, scheduled_task_count),
+            (False, maintenance_closure_slots),
+            (False, selected_block_count),
+        )
+
+    raise ValueError(f"unsupported planning strategy: {strategy!r}")
+
+
 def solve_basic_schedule(
     candidates: Sequence[ShadowBlockCandidate],
     time_grid: SolverTimeGrid,
@@ -531,6 +628,7 @@ def solve_basic_schedule(
             resource_tasks=None,
             available_resources=(),
             fixed_blocks=None,
+            strategy=None,
         ),
     )
 
@@ -555,6 +653,7 @@ def solve_traffic_protected_schedule(
             resource_tasks=None,
             available_resources=(),
             fixed_blocks=None,
+            strategy=None,
         ),
     )
 
@@ -581,6 +680,7 @@ def solve_resource_protected_schedule(
             resource_tasks=tasks,
             available_resources=available_resources,
             fixed_blocks=None,
+            strategy=None,
         ),
     )
 
@@ -611,6 +711,41 @@ def solve_replanning_schedule(
             resource_tasks=tasks,
             available_resources=available_resources,
             fixed_blocks=fixed_blocks,
+            strategy=None,
+        ),
+    )
+
+
+def solve_strategy_schedule(
+    candidates: Sequence[ShadowBlockCandidate],
+    tasks: Sequence[PlanningTask],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    strategy: PlanningStrategy,
+    fixed_blocks: Sequence[FixedBlock] = (),
+    available_resources: Sequence[AvailableResource] = (),
+    train_movements: Sequence[TrainMovement] = (),
+    freight_forecasts: Sequence[FreightForecast] = (),
+) -> ReplanScheduleResult:
+    """Optimize feasible movable work using an exact CP-9 strategy objective."""
+
+    if not isinstance(strategy, PlanningStrategy):
+        raise TypeError("strategy must be a PlanningStrategy")
+    if fixed_blocks is None:
+        raise TypeError("fixed_blocks must be a sequence of FixedBlock objects")
+
+    return cast(
+        ReplanScheduleResult,
+        _solve_schedule(
+            candidates,
+            time_grid,
+            horizon_end,
+            train_movements=train_movements,
+            freight_forecasts=freight_forecasts,
+            resource_tasks=tasks,
+            available_resources=available_resources,
+            fixed_blocks=fixed_blocks,
+            strategy=strategy,
         ),
     )
 
@@ -625,6 +760,7 @@ def _solve_schedule(
     resource_tasks: Sequence[PlanningTask] | None,
     available_resources: Sequence[AvailableResource],
     fixed_blocks: Sequence[FixedBlock] | None,
+    strategy: PlanningStrategy | None,
 ) -> BasicScheduleResult | ResourceScheduleResult | ReplanScheduleResult:
     canonical_candidates = _validate_inputs(candidates, time_grid, horizon_end)
     traffic_records = _canonical_traffic_records(
@@ -637,6 +773,7 @@ def _solve_schedule(
     replan_mode = fixed_blocks is not None
     tower_wagon_requirements: dict[str, int] = {}
     tower_wagon_ids: tuple[str, ...] = ()
+    tasks_by_id: dict[str, PlanningTask] = {}
     if resource_mode:
         tasks_by_id = _task_lookup(resource_tasks)
         tower_wagon_ids = _eligible_tower_wagon_ids(available_resources)
@@ -806,18 +943,23 @@ def _solve_schedule(
         for resource_id in sorted(resource_intervals_by_id):
             model.add_no_overlap(resource_intervals_by_id[resource_id])
 
-    task_weight = len(variables) + 1
-    scheduled_task_count = sum(
+    scheduled_task_count_expression = sum(
         len(item.candidate.task_ids) * item.selected for item in variables
     )
-    selected_block_count = sum(item.selected for item in variables)
-    model.maximize(task_weight * scheduled_task_count - selected_block_count)
-
-    solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = 1
-    solver.parameters.random_seed = 0
-    status = solver.solve(model)
-    solver_status = map_cp_sat_status(status)
+    selected_block_count_expression = sum(item.selected for item in variables)
+    if strategy is None:
+        task_weight = len(variables) + 1
+        model.maximize(
+            task_weight * scheduled_task_count_expression
+            - selected_block_count_expression
+        )
+        solver = _configured_solver()
+        solver_status = map_cp_sat_status(solver.solve(model))
+    else:
+        solver, solver_status = _solve_lexicographically(
+            model,
+            _strategy_objective_phases(strategy, variables, tasks_by_id),
+        )
     if solver_status not in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE):
         if replan_mode:
             return _empty_replan_result(preserved_fixed_blocks, solver_status)

@@ -30,3 +30,7 @@ Every task produces one singleton candidate, with additional valid two- and thre
 ## CP-5 basic CP-SAT scheduling
 
 CP-5 is the first real OR-Tools CP-SAT model. Only candidates that remain feasible after clipping their windows to the exact planning horizon receive optional intervals. Each task can appear at most once, same-section maintenance intervals cannot overlap, and different sections may schedule simultaneously. The internal `BASIC_COVERAGE` objective maximizes scheduled tasks first and minimizes selected block count second; it is not a product strategy such as `BALANCED` or `CRITICAL_FIRST`. Train traffic, resources, fixed blocks, and replanning are not included yet.
+
+## CP-6 passenger and freight protection
+
+Passenger movements and freight forecasts are hard section occupancy in V1. Traffic intervals round outward, are clipped to the exact solver horizon, and must not overlap inward-rounded maintenance on the same section; traffic on different sections remains independent. Overlapping traffic records do not invalidate the optimizer because maintenance is checked against each record without requiring traffic records to avoid one another. `BASIC_COVERAGE` is unchanged. Resource constraints and affected-train KPIs are not included yet.

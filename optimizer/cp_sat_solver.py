@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from ortools.sat.python import cp_model
 
 from optimizer.grouping import ShadowBlockCandidate
-from optimizer.schemas import SolverStatus
+from optimizer.schemas import FreightForecast, SolverStatus, TrainMovement
 from optimizer.time_utils import SolverTimeGrid
 
 
@@ -45,6 +45,24 @@ class _CandidateVariables:
     interval: cp_model.IntervalVar
     effective_start_slot: int
     effective_end_slot: int
+
+
+@dataclass(frozen=True)
+class _TrafficRecord:
+    source_type: str
+    train_id: str
+    section_id: str
+    entry_time: datetime
+    exit_time: datetime
+
+
+@dataclass(frozen=True)
+class _TrafficOccupancy:
+    source_type: str
+    train_id: str
+    section_id: str
+    start_slot: int
+    end_slot: int
 
 
 _STATUS_MAP = {
@@ -143,6 +161,91 @@ def _validate_inputs(
     return tuple(sorted(validated, key=lambda candidate: candidate.candidate_id))
 
 
+def _validate_traffic_collection(
+    values: Sequence[TrainMovement] | Sequence[FreightForecast],
+    expected_type: type[TrainMovement] | type[FreightForecast],
+    name: str,
+) -> tuple[TrainMovement | FreightForecast, ...]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise TypeError(f"{name} must be a sequence of {expected_type.__name__} objects")
+
+    validated: list[TrainMovement | FreightForecast] = []
+    for index, value in enumerate(values):
+        if not isinstance(value, expected_type):
+            raise TypeError(f"{name}[{index}] must be a {expected_type.__name__}")
+        validated.append(value)
+    return tuple(validated)
+
+
+def _canonical_traffic_records(
+    train_movements: Sequence[TrainMovement],
+    freight_forecasts: Sequence[FreightForecast],
+) -> tuple[_TrafficRecord, ...]:
+    passengers = _validate_traffic_collection(
+        train_movements,
+        TrainMovement,
+        "train_movements",
+    )
+    freight = _validate_traffic_collection(
+        freight_forecasts,
+        FreightForecast,
+        "freight_forecasts",
+    )
+    records = [
+        _TrafficRecord(
+            source_type=source_type,
+            train_id=movement.train_id,
+            section_id=movement.section_id,
+            entry_time=movement.entry_time,
+            exit_time=movement.exit_time,
+        )
+        for source_type, movements in (
+            ("PASSENGER", passengers),
+            ("FREIGHT", freight),
+        )
+        for movement in movements
+    ]
+    return tuple(
+        sorted(
+            records,
+            key=lambda record: (
+                record.section_id,
+                record.entry_time.astimezone(timezone.utc),
+                record.exit_time.astimezone(timezone.utc),
+                record.train_id,
+                record.source_type,
+            ),
+        )
+    )
+
+
+def _traffic_occupancies(
+    records: Sequence[_TrafficRecord],
+    time_grid: SolverTimeGrid,
+    horizon_slots: int,
+) -> tuple[_TrafficOccupancy, ...]:
+    occupancies: list[_TrafficOccupancy] = []
+    for record in records:
+        raw_interval = time_grid.occupancy_interval_to_slots(
+            record.entry_time,
+            record.exit_time,
+        )
+        start_slot = max(raw_interval.start_slot, 0)
+        end_slot = min(raw_interval.end_slot, horizon_slots)
+        if start_slot >= end_slot:
+            continue
+        occupancies.append(
+            _TrafficOccupancy(
+                source_type=record.source_type,
+                train_id=record.train_id,
+                section_id=record.section_id,
+                start_slot=start_slot,
+                end_slot=end_slot,
+            )
+        )
+    return tuple(occupancies)
+
+
 def solve_basic_schedule(
     candidates: Sequence[ShadowBlockCandidate],
     time_grid: SolverTimeGrid,
@@ -156,8 +259,48 @@ def solve_basic_schedule(
     the number of selected maintenance blocks second.
     """
 
+    return _solve_schedule(
+        candidates,
+        time_grid,
+        horizon_end,
+        train_movements=(),
+        freight_forecasts=(),
+    )
+
+
+def solve_traffic_protected_schedule(
+    candidates: Sequence[ShadowBlockCandidate],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    train_movements: Sequence[TrainMovement] = (),
+    freight_forecasts: Sequence[FreightForecast] = (),
+) -> BasicScheduleResult:
+    """Schedule maintenance without same-section passenger or freight overlap."""
+
+    return _solve_schedule(
+        candidates,
+        time_grid,
+        horizon_end,
+        train_movements=train_movements,
+        freight_forecasts=freight_forecasts,
+    )
+
+
+def _solve_schedule(
+    candidates: Sequence[ShadowBlockCandidate],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    *,
+    train_movements: Sequence[TrainMovement],
+    freight_forecasts: Sequence[FreightForecast],
+) -> BasicScheduleResult:
     canonical_candidates = _validate_inputs(candidates, time_grid, horizon_end)
+    traffic_records = _canonical_traffic_records(
+        train_movements,
+        freight_forecasts,
+    )
     horizon_slots = time_grid.complete_horizon_slots(horizon_end)
+    occupancies = _traffic_occupancies(traffic_records, time_grid, horizon_slots)
     if not canonical_candidates:
         return _empty_result()
 
@@ -220,6 +363,24 @@ def solve_basic_schedule(
         model.add(sum(selections_by_task[task_id]) <= 1)
     for section_id in sorted(intervals_by_section):
         model.add_no_overlap(intervals_by_section[section_id])
+
+    traffic_intervals_by_section: dict[str, list[cp_model.IntervalVar]] = defaultdict(
+        list
+    )
+    for index, occupancy in enumerate(occupancies):
+        interval = model.new_fixed_size_interval_var(
+            occupancy.start_slot,
+            occupancy.end_slot - occupancy.start_slot,
+            f"traffic_{index}",
+        )
+        traffic_intervals_by_section[occupancy.section_id].append(interval)
+
+    for candidate_variables in variables:
+        for traffic_interval in traffic_intervals_by_section.get(
+            candidate_variables.candidate.section_id,
+            (),
+        ):
+            model.add_no_overlap([candidate_variables.interval, traffic_interval])
 
     task_weight = len(variables) + 1
     scheduled_task_count = sum(

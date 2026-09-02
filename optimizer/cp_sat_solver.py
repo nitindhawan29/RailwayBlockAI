@@ -11,6 +11,7 @@ from ortools.sat.python import cp_model
 from optimizer.grouping import ShadowBlockCandidate
 from optimizer.schemas import (
     AvailableResource,
+    FixedBlock,
     FreightForecast,
     PlanningTask,
     SolverStatus,
@@ -72,6 +73,31 @@ class ResourceScheduleResult:
 
 
 @dataclass(frozen=True)
+class ReplanFixedBlock:
+    """An authoritative fixed block preserved exactly in a replan result."""
+
+    block_id: str
+    section_id: str
+    start_time: datetime
+    end_time: datetime
+    task_ids: tuple[str, ...]
+    resource_ids: tuple[str, ...]
+    block_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReplanScheduleResult:
+    """The internal CP-8 result for fixed-plan-aware replanning."""
+
+    solver_status: SolverStatus
+    fixed_blocks: tuple[ReplanFixedBlock, ...]
+    selected_candidates: tuple[ResourceScheduledCandidate, ...]
+    scheduled_task_count: int
+    selected_block_count: int
+    fixed_block_count: int
+
+
+@dataclass(frozen=True)
 class _CandidateVariables:
     candidate: ShadowBlockCandidate
     selected: cp_model.IntVar
@@ -98,6 +124,15 @@ class _TrafficOccupancy:
     section_id: str
     start_slot: int
     end_slot: int
+
+
+@dataclass(frozen=True)
+class _FixedOccupancy:
+    block_id: str
+    section_id: str
+    start_slot: int
+    end_slot: int
+    resource_ids: tuple[str, ...]
 
 
 _STATUS_MAP = {
@@ -132,6 +167,20 @@ def _empty_resource_result(
         selected_candidates=(),
         scheduled_task_count=0,
         selected_block_count=0,
+    )
+
+
+def _empty_replan_result(
+    fixed_blocks: tuple[ReplanFixedBlock, ...],
+    status: SolverStatus = SolverStatus.OPTIMAL,
+) -> ReplanScheduleResult:
+    return ReplanScheduleResult(
+        solver_status=status,
+        fixed_blocks=fixed_blocks,
+        selected_candidates=(),
+        scheduled_task_count=0,
+        selected_block_count=0,
+        fixed_block_count=len(fixed_blocks),
     )
 
 
@@ -366,6 +415,98 @@ def _tower_wagon_requirements(
     return requirements
 
 
+def _canonical_fixed_blocks(
+    fixed_blocks: Sequence[FixedBlock],
+    time_grid: SolverTimeGrid,
+    horizon_slots: int,
+) -> tuple[
+    tuple[ReplanFixedBlock, ...],
+    frozenset[str],
+    tuple[_FixedOccupancy, ...],
+]:
+    if isinstance(fixed_blocks, (str, bytes)) or not isinstance(
+        fixed_blocks,
+        Sequence,
+    ):
+        raise TypeError("fixed_blocks must be a sequence of FixedBlock objects")
+
+    preserved: list[ReplanFixedBlock] = []
+    block_ids: set[str] = set()
+    fixed_task_ids: set[str] = set()
+    for index, fixed_block in enumerate(fixed_blocks):
+        if not isinstance(fixed_block, FixedBlock):
+            raise TypeError(f"fixed_blocks[{index}] must be a FixedBlock")
+        if fixed_block.block_id in block_ids:
+            raise ValueError("fixed block IDs must be unique")
+        block_ids.add(fixed_block.block_id)
+
+        task_ids = tuple(fixed_block.task_ids)
+        if len(task_ids) != len(set(task_ids)):
+            raise ValueError("fixed block task IDs must be unique within each block")
+        for task_id in task_ids:
+            if task_id in fixed_task_ids:
+                raise ValueError(
+                    f"fixed task ID {task_id!r} appears in more than one fixed block"
+                )
+            fixed_task_ids.add(task_id)
+
+        resource_ids = tuple(fixed_block.resource_ids)
+        if len(resource_ids) != len(set(resource_ids)):
+            raise ValueError(
+                "fixed block resource IDs must be unique within each block"
+            )
+        _require_aware_datetime(
+            fixed_block.start_time,
+            f"fixed_blocks[{index}].start_time",
+        )
+        _require_aware_datetime(
+            fixed_block.end_time,
+            f"fixed_blocks[{index}].end_time",
+        )
+        preserved.append(
+            ReplanFixedBlock(
+                block_id=fixed_block.block_id,
+                section_id=fixed_block.section_id,
+                start_time=fixed_block.start_time,
+                end_time=fixed_block.end_time,
+                task_ids=task_ids,
+                resource_ids=resource_ids,
+                block_types=tuple(fixed_block.block_types),
+            )
+        )
+
+    canonical = tuple(
+        sorted(
+            preserved,
+            key=lambda fixed_block: (
+                fixed_block.start_time.astimezone(timezone.utc),
+                fixed_block.section_id,
+                fixed_block.block_id,
+            ),
+        )
+    )
+    occupancies: list[_FixedOccupancy] = []
+    for fixed_block in canonical:
+        raw_interval = time_grid.occupancy_interval_to_slots(
+            fixed_block.start_time,
+            fixed_block.end_time,
+        )
+        start_slot = max(raw_interval.start_slot, 0)
+        end_slot = min(raw_interval.end_slot, horizon_slots)
+        if start_slot >= end_slot:
+            continue
+        occupancies.append(
+            _FixedOccupancy(
+                block_id=fixed_block.block_id,
+                section_id=fixed_block.section_id,
+                start_slot=start_slot,
+                end_slot=end_slot,
+                resource_ids=fixed_block.resource_ids,
+            )
+        )
+    return canonical, frozenset(fixed_task_ids), tuple(occupancies)
+
+
 def solve_basic_schedule(
     candidates: Sequence[ShadowBlockCandidate],
     time_grid: SolverTimeGrid,
@@ -389,6 +530,7 @@ def solve_basic_schedule(
             freight_forecasts=(),
             resource_tasks=None,
             available_resources=(),
+            fixed_blocks=None,
         ),
     )
 
@@ -412,6 +554,7 @@ def solve_traffic_protected_schedule(
             freight_forecasts=freight_forecasts,
             resource_tasks=None,
             available_resources=(),
+            fixed_blocks=None,
         ),
     )
 
@@ -437,6 +580,37 @@ def solve_resource_protected_schedule(
             freight_forecasts=freight_forecasts,
             resource_tasks=tasks,
             available_resources=available_resources,
+            fixed_blocks=None,
+        ),
+    )
+
+
+def solve_replanning_schedule(
+    candidates: Sequence[ShadowBlockCandidate],
+    tasks: Sequence[PlanningTask],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    fixed_blocks: Sequence[FixedBlock] = (),
+    available_resources: Sequence[AvailableResource] = (),
+    train_movements: Sequence[TrainMovement] = (),
+    freight_forecasts: Sequence[FreightForecast] = (),
+) -> ReplanScheduleResult:
+    """Re-optimize movable work around authoritative fixed maintenance blocks."""
+
+    if fixed_blocks is None:
+        raise TypeError("fixed_blocks must be a sequence of FixedBlock objects")
+
+    return cast(
+        ReplanScheduleResult,
+        _solve_schedule(
+            candidates,
+            time_grid,
+            horizon_end,
+            train_movements=train_movements,
+            freight_forecasts=freight_forecasts,
+            resource_tasks=tasks,
+            available_resources=available_resources,
+            fixed_blocks=fixed_blocks,
         ),
     )
 
@@ -450,7 +624,8 @@ def _solve_schedule(
     freight_forecasts: Sequence[FreightForecast],
     resource_tasks: Sequence[PlanningTask] | None,
     available_resources: Sequence[AvailableResource],
-) -> BasicScheduleResult | ResourceScheduleResult:
+    fixed_blocks: Sequence[FixedBlock] | None,
+) -> BasicScheduleResult | ResourceScheduleResult | ReplanScheduleResult:
     canonical_candidates = _validate_inputs(candidates, time_grid, horizon_end)
     traffic_records = _canonical_traffic_records(
         train_movements,
@@ -459,6 +634,7 @@ def _solve_schedule(
     horizon_slots = time_grid.complete_horizon_slots(horizon_end)
     occupancies = _traffic_occupancies(traffic_records, time_grid, horizon_slots)
     resource_mode = resource_tasks is not None
+    replan_mode = fixed_blocks is not None
     tower_wagon_requirements: dict[str, int] = {}
     tower_wagon_ids: tuple[str, ...] = ()
     if resource_mode:
@@ -468,13 +644,22 @@ def _solve_schedule(
             canonical_candidates,
             tasks_by_id,
         )
-    if not canonical_candidates:
+    preserved_fixed_blocks: tuple[ReplanFixedBlock, ...] = ()
+    fixed_task_ids: frozenset[str] = frozenset()
+    fixed_occupancies: tuple[_FixedOccupancy, ...] = ()
+    if replan_mode:
+        preserved_fixed_blocks, fixed_task_ids, fixed_occupancies = (
+            _canonical_fixed_blocks(fixed_blocks, time_grid, horizon_slots)
+        )
+    if not canonical_candidates and not replan_mode:
         return _empty_resource_result() if resource_mode else _empty_result()
 
     model = cp_model.CpModel()
     variables: list[_CandidateVariables] = []
 
     for index, candidate in enumerate(canonical_candidates):
+        if fixed_task_ids.intersection(candidate.task_ids):
+            continue
         effective_start_slot = max(candidate.window_start_slot, 0)
         effective_end_slot = min(candidate.window_end_slot, horizon_slots)
         if (
@@ -514,7 +699,7 @@ def _solve_schedule(
             )
         )
 
-    if not variables:
+    if not variables and not replan_mode:
         return _empty_resource_result() if resource_mode else _empty_result()
 
     selections_by_task: dict[str, list[cp_model.IntVar]] = defaultdict(list)
@@ -528,8 +713,31 @@ def _solve_schedule(
 
     for task_id in sorted(selections_by_task):
         model.add(sum(selections_by_task[task_id]) <= 1)
-    for section_id in sorted(intervals_by_section):
-        model.add_no_overlap(intervals_by_section[section_id])
+
+    fixed_intervals_by_section: dict[str, list[cp_model.IntervalVar]] = defaultdict(
+        list
+    )
+    fixed_intervals_by_resource_id: dict[
+        str,
+        list[cp_model.IntervalVar],
+    ] = defaultdict(list)
+    for index, occupancy in enumerate(fixed_occupancies):
+        fixed_interval = model.new_fixed_size_interval_var(
+            occupancy.start_slot,
+            occupancy.end_slot - occupancy.start_slot,
+            f"fixed_{index}",
+        )
+        fixed_intervals_by_section[occupancy.section_id].append(fixed_interval)
+        for resource_id in occupancy.resource_ids:
+            fixed_intervals_by_resource_id[resource_id].append(fixed_interval)
+
+    for section_id in sorted(
+        set(intervals_by_section) | set(fixed_intervals_by_section)
+    ):
+        model.add_no_overlap(
+            intervals_by_section[section_id]
+            + fixed_intervals_by_section[section_id]
+        )
 
     traffic_intervals_by_section: dict[str, list[cp_model.IntervalVar]] = defaultdict(
         list
@@ -549,13 +757,18 @@ def _solve_schedule(
         ):
             model.add_no_overlap([candidate_variables.interval, traffic_interval])
 
+    for section_id in sorted(fixed_intervals_by_section):
+        for fixed_interval in fixed_intervals_by_section[section_id]:
+            for traffic_interval in traffic_intervals_by_section.get(section_id, ()):
+                model.add_no_overlap([fixed_interval, traffic_interval])
+
     assignments_by_candidate: dict[
         str,
         list[tuple[str, cp_model.IntVar]],
     ] = defaultdict(list)
-    resource_intervals_by_id: dict[str, list[cp_model.IntervalVar]] = defaultdict(
-        list
-    )
+    resource_intervals_by_id: dict[str, list[cp_model.IntervalVar]] = defaultdict(list)
+    for resource_id, intervals in fixed_intervals_by_resource_id.items():
+        resource_intervals_by_id[resource_id].extend(intervals)
     if resource_mode:
         for candidate_index, candidate_variables in enumerate(variables):
             required = tower_wagon_requirements[
@@ -606,6 +819,8 @@ def _solve_schedule(
     status = solver.solve(model)
     solver_status = map_cp_sat_status(status)
     if solver_status not in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE):
+        if replan_mode:
+            return _empty_replan_result(preserved_fixed_blocks, solver_status)
         return (
             _empty_resource_result(solver_status)
             if resource_mode
@@ -652,6 +867,15 @@ def _solve_schedule(
             for candidate in resource_candidates
             for task_id in candidate.task_ids
         }
+        if replan_mode:
+            return ReplanScheduleResult(
+                solver_status=solver_status,
+                fixed_blocks=preserved_fixed_blocks,
+                selected_candidates=resource_candidates,
+                scheduled_task_count=len(resource_task_ids),
+                selected_block_count=len(resource_candidates),
+                fixed_block_count=len(preserved_fixed_blocks),
+            )
         return ResourceScheduleResult(
             solver_status=solver_status,
             selected_candidates=resource_candidates,

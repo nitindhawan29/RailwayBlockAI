@@ -46,3 +46,9 @@ Tower-wagon demand comes only from each task's `towerWagonRequired` flag, and ev
 ## CP-9 optimization strategies
 
 Strategy objectives apply only to movable candidates and never weaken the CP-5 through CP-8 hard constraints. `BALANCED` maximizes `10 * priorityScore`, then task coverage, then fewer blocks. `CRITICAL_FIRST` maximizes `priorityScore + 100 * failureRisk`, then task coverage, then fewer blocks. `MAX_MAINTENANCE_CLEARANCE` maximizes task coverage and then fewer blocks. `MAX_TRAIN_AVAILABILITY` V1 maximizes task coverage, minimizes total movable maintenance closure slots, and then minimizes blocks. Closure slots are a maintenance-closure proxy because `DisruptionPenalty` and `affectedTrainMinutes` are not frozen; known train overlap remains forbidden, fixed blocks do not score, and CP-9 produces no KPI claim.
+
+## CP-10 deterministic output mapping
+
+CP-10 is a pure output and conservative-diagnostics layer over an already-solved CP-9 result; optimization constraints and objectives are unchanged. Movable block IDs are deterministically derived from candidate IDs, while fixed block IDs and exact authoritative timestamps are preserved. Selected and fixed task IDs are excluded from the deterministic unscheduled set, whose small reason taxonomy makes no unsat-core or priority-only causal claims. `MAX_TRAIN_AVAILABILITY` remains a maintenance-closure proxy, not `affectedTrainMinutes`.
+
+The frozen `ScheduledBlock` contract currently requires `utilizationPct` and `affectedTrainMinutes`, but neither formula is defined. Fixed blocks also lack an authoritative `reservedDurationMin`, and may contain no task IDs even though `ScheduledBlock.taskIds` is non-empty. CP-10 never fabricates these values: it returns an immutable internal `PlanningOutput` with explicit contract blockers until those backend KPI and fixed-block semantics are frozen.

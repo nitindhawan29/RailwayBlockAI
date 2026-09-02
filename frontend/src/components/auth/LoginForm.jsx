@@ -9,7 +9,7 @@ import { Separator } from "../ui/separator";
 import PasswordInput from "./PasswordInput";
 import DepartmentCard from "./DepartmentCard";
 import { departments } from "../../data/departments";
-import { loginUser } from "../../services/api"; // Import the real API call
+import { DEMO_CREDENTIALS } from "../../data/credentials";
 
 const LoginForm = () => {
   const navigate = useNavigate();
@@ -17,62 +17,57 @@ const LoginForm = () => {
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
+  const [selectedDepartment, setSelectedDepartment] = useState(null);
 
   const [errors, setErrors] = useState({});
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+
+  const handleDepartmentSelect = (dept) => {
+    setSelectedDepartment(dept);
+    if (errors.department) {
+      setErrors((prev) => ({ ...prev, department: null }));
+    }
+  };
 
   const validateForm = () => {
     const newErrors = {};
     if (!employeeId.trim())
       newErrors.employeeId = "Employee ID or Email is required";
     if (!password) newErrors.password = "Password is required";
+    if (!selectedDepartment)
+      newErrors.department = "Please select a department";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  // Real Backend Integration
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
 
     if (validateForm()) {
       setIsAuthenticating(true);
       setToastMessage(null);
 
-      try {
-        // 1. Call the Node.js backend
-        const response = await loginUser(employeeId, password);
-
-        // 2. The Integration Spec says backend returns { success: true, data: { user: { department: 'TRD' } } }
-        const { user } = response.data;
-
-        // 3. Save the token (if your backend sends one) or user profile
-        if (response.data.token) {
-          localStorage.setItem("token", response.data.token);
-        }
-        localStorage.setItem("user", JSON.stringify(user));
-
-        setToastMessage({
-          type: "success",
-          text: `Welcome, ${user.name || "User"}! Routing to ${user.department}...`,
+      if (
+        employeeId.trim() === DEMO_CREDENTIALS.email &&
+        password === DEMO_CREDENTIALS.password
+      ) {
+        navigate("/dashboard", {
+          state: { department: selectedDepartment },
         });
-
-        // 4. Route securely based on the backend's absolute truth
-        setTimeout(() => {
-          if (user.department === "TRD") navigate("/trd");
-          else if (user.department === "ST") navigate("/st");
-          else if (user.department === "ENGINEERING") navigate("/engineering");
-          else navigate("/dashboard"); // Fallback for Controller/Admin
-        }, 1000);
-      } catch (error) {
-        // If the backend fails, returns 401, or isn't turned on yet, show this to the user safely
+      } else {
         setToastMessage({
           type: "error",
-          text:
-            error.response?.data?.message ||
-            "Connection failed. Is the backend server running?",
+          text: "Invalid email or password",
         });
         setIsAuthenticating(false);
+      }
+    } else {
+      if (!selectedDepartment && employeeId.trim() && password) {
+        setToastMessage({
+          type: "error",
+          text: "Please select a department",
+        });
       }
     }
   };
@@ -206,16 +201,26 @@ const LoginForm = () => {
         </div>
         <div className="relative flex justify-center text-[11px] font-extrabold tracking-wider uppercase">
           <span className="bg-[#FFF8EE] px-3 text-[#6B3418]/80">
-            DEPARTMENT QUICK ACCESS
+            DEPARTMENT ACCESS
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {departments.map((dept) => (
-          <DepartmentCard key={dept.id} department={dept} />
+          <DepartmentCard
+            key={dept.id}
+            department={dept}
+            isSelected={selectedDepartment?.id === dept.id}
+            onClick={handleDepartmentSelect}
+          />
         ))}
       </div>
+      {errors.department && (
+        <p className="text-xs font-medium text-red-600 mt-2 text-center">
+          {errors.department}
+        </p>
+      )}
 
       <div className="mt-8 text-center">
         <p className="text-[11px] font-medium text-[#6B3418]/70 tracking-wide">

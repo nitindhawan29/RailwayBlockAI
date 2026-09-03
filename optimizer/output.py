@@ -17,23 +17,19 @@ from optimizer.schemas import (
     FreightForecast,
     PlanningStrategy,
     PlanningTask,
+    PlanningResponse,
+    ScheduledBlock,
     SolverStatus,
     TrainMovement,
+    UnscheduledTask,
 )
 from optimizer.time_utils import SolverTimeGrid
 
 
-CP_SAT_SOLVER_VERSION = "cpsat-planner-v1"
+CP_SAT_SOLVER_VERSION = "cp-sat-v1"
 MOVABLE_BLOCK_ID_PREFIX = "BLOCK__"
 TOWER_WAGON_RESOURCE_TYPE = "TOWER_WAGON"
 
-UTILIZATION_CONTRACT_BLOCKER = (
-    "ScheduledBlock.utilizationPct is required, but no utilization formula is frozen."
-)
-AFFECTED_TRAIN_MINUTES_CONTRACT_BLOCKER = (
-    "ScheduledBlock.affectedTrainMinutes is required, but no affected-train-minutes "
-    "formula is frozen."
-)
 FIXED_RESERVED_DURATION_CONTRACT_BLOCKER = (
     "ScheduledBlock.reservedDurationMin is required, but FixedBlock has no "
     "authoritative reservation value."
@@ -106,7 +102,7 @@ class PlanningOutputUnscheduledTask:
 
 @dataclass(frozen=True, slots=True)
 class PlanningOutput:
-    """Immutable CP-10 result used while PlanningResponse has contract gaps."""
+    """Immutable CP-10 result including the richer internal fixed-block view."""
 
     solver_status: SolverStatus
     solver_time_ms: int
@@ -492,7 +488,7 @@ def _build_warnings(
     available_resources: tuple[AvailableResource, ...],
 ) -> tuple[str, ...]:
     warnings: list[str] = []
-    if blocks:
+    if any(block.source is OutputBlockSource.MOVABLE for block in blocks):
         warnings.extend((TRAIN_IMPACT_WARNING, UTILIZATION_WARNING))
     if any(block.resource_ids for block in blocks):
         warnings.append(RESOURCE_TRAVEL_WARNING)
@@ -515,13 +511,6 @@ def _contract_blockers(
     blocks: tuple[PlanningOutputBlock, ...],
 ) -> tuple[str, ...]:
     blockers: list[str] = []
-    if blocks:
-        blockers.extend(
-            (
-                UTILIZATION_CONTRACT_BLOCKER,
-                AFFECTED_TRAIN_MINUTES_CONTRACT_BLOCKER,
-            )
-        )
     fixed_blocks = tuple(
         block for block in blocks if block.source is OutputBlockSource.FIXED
     )
@@ -549,10 +538,9 @@ def build_planning_output(
 ) -> PlanningOutput:
     """Map an existing CP-9 result without solving or inventing KPI semantics.
 
-    ``PlanningResponse`` cannot represent every valid result truthfully because
-    its block KPI fields are mandatory while their formulas are not frozen.
-    This function therefore returns an immutable internal CP-10 output and lists
-    the applicable response-contract blockers explicitly.
+    This richer immutable representation keeps fixed blocks for inspection.
+    Fixed-block blockers describe why those authoritative inputs must not be
+    naively reconstructed as public ``ScheduledBlock`` records.
     """
 
     if not isinstance(time_grid, SolverTimeGrid):
@@ -668,4 +656,71 @@ def build_planning_output(
         warnings=warnings,
         solver_version=solver_version,
         planning_response_blockers=_contract_blockers(blocks),
+    )
+
+
+def build_planning_response(
+    *,
+    tasks: Sequence[PlanningTask],
+    candidates: Sequence[ShadowBlockCandidate],
+    time_grid: SolverTimeGrid,
+    horizon_end: datetime,
+    strategy: PlanningStrategy,
+    solve_result: ReplanScheduleResult,
+    fixed_blocks: Sequence[FixedBlock] = (),
+    available_resources: Sequence[AvailableResource] = (),
+    train_movements: Sequence[TrainMovement] = (),
+    freight_forecasts: Sequence[FreightForecast] = (),
+    solver_time_ms: int,
+    solver_version: str = CP_SAT_SOLVER_VERSION,
+) -> PlanningResponse:
+    """Build the public movable-only optimizer response from a solved result."""
+
+    output = build_planning_output(
+        tasks=tasks,
+        candidates=candidates,
+        time_grid=time_grid,
+        horizon_end=horizon_end,
+        strategy=strategy,
+        solve_result=solve_result,
+        fixed_blocks=fixed_blocks,
+        available_resources=available_resources,
+        train_movements=train_movements,
+        freight_forecasts=freight_forecasts,
+        solver_time_ms=solver_time_ms,
+        solver_version=solver_version,
+    )
+    movable_blocks: list[ScheduledBlock] = []
+    for block in output.blocks:
+        if block.source is not OutputBlockSource.MOVABLE:
+            continue
+        if block.reserved_duration_min is None:
+            raise OutputMappingError(
+                f"movable block {block.block_id!r} has no reserved duration"
+            )
+        movable_blocks.append(
+            ScheduledBlock(
+                block_id=block.block_id,
+                section_id=block.section_id,
+                start_time=block.start_time,
+                end_time=block.end_time,
+                task_ids=list(block.task_ids),
+                block_types=list(block.block_types),
+                resource_ids=list(block.resource_ids),
+                reserved_duration_min=block.reserved_duration_min,
+                utilization_pct=None,
+                affected_train_minutes=None,
+            )
+        )
+
+    return PlanningResponse(
+        solver_status=output.solver_status,
+        solver_time_ms=output.solver_time_ms,
+        blocks=movable_blocks,
+        unscheduled_tasks=[
+            UnscheduledTask(task_id=task.task_id, reason=task.reason.value)
+            for task in output.unscheduled_tasks
+        ],
+        warnings=list(output.warnings),
+        solver_version=output.solver_version,
     )

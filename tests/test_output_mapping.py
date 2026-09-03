@@ -11,7 +11,6 @@ from optimizer.cp_sat_solver import (
 )
 from optimizer.grouping import ShadowBlockCandidate
 from optimizer.output import (
-    AFFECTED_TRAIN_MINUTES_CONTRACT_BLOCKER,
     AVAILABILITY_PROBABILITY_WARNING,
     CP_SAT_SOLVER_VERSION,
     FEASIBLE_STATUS_WARNING,
@@ -23,7 +22,6 @@ from optimizer.output import (
     TRAIN_AVAILABILITY_PROXY_WARNING,
     TRAIN_IMPACT_WARNING,
     UNKNOWN_STATUS_WARNING,
-    UTILIZATION_CONTRACT_BLOCKER,
     UTILIZATION_WARNING,
     OutputBlockSource,
     OutputMappingError,
@@ -278,7 +276,7 @@ def test_zero_solver_time_is_valid() -> None:
 
 
 def test_solver_version_default_is_stable() -> None:
-    assert build().solver_version == "cpsat-planner-v1"
+    assert build().solver_version == "cp-sat-v1"
 
 
 def test_explicit_solver_version_is_preserved() -> None:
@@ -291,12 +289,12 @@ def test_strategy_is_preserved() -> None:
     assert output.strategy is PlanningStrategy.CRITICAL_FIRST
 
 
-def test_scheduled_block_contract_requires_utilization() -> None:
-    assert ScheduledBlock.model_fields["utilization_pct"].is_required()
+def test_scheduled_block_contract_allows_omitted_utilization() -> None:
+    assert not ScheduledBlock.model_fields["utilization_pct"].is_required()
 
 
-def test_scheduled_block_contract_requires_affected_train_minutes() -> None:
-    assert ScheduledBlock.model_fields["affected_train_minutes"].is_required()
+def test_scheduled_block_contract_allows_omitted_affected_train_minutes() -> None:
+    assert not ScheduledBlock.model_fields["affected_train_minutes"].is_required()
 
 
 def test_scheduled_block_contract_requires_reserved_duration() -> None:
@@ -307,7 +305,7 @@ def test_scheduled_block_contract_requires_nonempty_task_ids() -> None:
     assert ScheduledBlock.model_fields["task_ids"].metadata
 
 
-def test_movable_output_reports_kpi_contract_blockers() -> None:
+def test_movable_output_has_no_kpi_contract_blockers() -> None:
     task = make_task("A")
     candidate = make_candidate("C_A", ("A",))
     output = build(
@@ -316,10 +314,7 @@ def test_movable_output_reports_kpi_contract_blockers() -> None:
         selected=(selected_from(candidate),),
     )
 
-    assert output.planning_response_blockers == (
-        UTILIZATION_CONTRACT_BLOCKER,
-        AFFECTED_TRAIN_MINUTES_CONTRACT_BLOCKER,
-    )
+    assert output.planning_response_blockers == ()
 
 
 def test_fixed_output_reports_reserved_duration_contract_blocker() -> None:
@@ -805,8 +800,13 @@ def test_kpi_warnings_appear_only_when_blocks_exist() -> None:
 
 
 def test_kpi_warnings_appear_for_mapped_blocks() -> None:
-    fixed = make_fixed()
-    output = build(tasks=(make_task("A"),), fixed_blocks=(fixed,))
+    task = make_task("A")
+    candidate = make_candidate("C_A", ("A",))
+    output = build(
+        tasks=(task,),
+        candidates=(candidate,),
+        selected=(selected_from(candidate),),
+    )
 
     assert TRAIN_IMPACT_WARNING in output.warnings
     assert UTILIZATION_WARNING in output.warnings

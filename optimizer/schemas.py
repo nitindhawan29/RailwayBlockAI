@@ -222,8 +222,8 @@ class ScheduledBlock(ContractModel):
     block_types: list[NonEmptyString]
     resource_ids: list[NonEmptyString]
     reserved_duration_min: PositiveMinutes
-    utilization_pct: Percentage
-    affected_train_minutes: NonNegativeMinutes
+    utilization_pct: Percentage | None = None
+    affected_train_minutes: NonNegativeMinutes | None = None
 
     @model_validator(mode="after")
     def validate_contract(self) -> Self:

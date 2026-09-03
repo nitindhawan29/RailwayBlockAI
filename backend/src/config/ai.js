@@ -8,6 +8,7 @@ const MAX_AI_BATCH_CONCURRENCY = 100;
 const AI_ENDPOINTS = {
   failureRisk: "/predict/model-2",
   priority: "/predict/model-1",
+  corridor: "/predict/model-3",
 };
 
 const configurationError = (message) =>

@@ -129,6 +129,12 @@ enum PredictionTrigger {
   BATCH_REFRESH
 }
 
+enum CorridorAnalysisStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -179,13 +185,14 @@ model Section {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  fromStation      Station           @relation("FromStation", fields: [fromStationId], references: [id])
-  toStation        Station           @relation("ToStation", fields: [toStationId], references: [id])
+  fromStation      Station            @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation        Station            @relation("ToStation", fields: [toStationId], references: [id])
   assets           Asset[]
   maintenanceTasks MaintenanceTask[]
   trainMovements   TrainMovement[]
   freightForecasts FreightForecast[]
   historicalBlocks HistoricalBlock[]
+  corridorAnalyses CorridorAnalysis[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -407,4 +414,44 @@ model MaintenancePrediction {
 
   @@index([maintenanceTaskId, generatedAt])
   @@index([priorityScore])
+}
+
+model CorridorAnalysis {
+  id                        Int                       @id @default(autoincrement())
+  sectionId                 Int
+  section                   Section                   @relation(fields: [sectionId], references: [id])
+  blockDurationMin          Int
+  planningStart             DateTime
+  planningEnd               DateTime
+  status                    CorridorAnalysisStatus
+  corridorAvailabilityScore Float?
+  passengerTrainCount       Int?
+  freightTrainCount         Int?
+  totalTrainCount           Int?
+  modelVersion              String?
+  inputSnapshot             Json?
+  warnings                  Json?
+  errorCode                 String?
+  errorMessage              String?
+  generatedAt               DateTime                  @default(now())
+  candidateWindows          CorridorCandidateWindow[]
+
+  @@index([sectionId, planningStart, planningEnd])
+}
+
+model CorridorCandidateWindow {
+  id                      Int              @id @default(autoincrement())
+  corridorAnalysisId      Int
+  corridorAnalysis        CorridorAnalysis @relation(fields: [corridorAnalysisId], references: [id], onDelete: Cascade)
+  startTime               DateTime
+  endTime                 DateTime
+  availabilityScore       Float?
+  trafficLoadScore        Float?
+  passengerTrainsAffected Int
+  freightTrainsAffected   Int
+  totalTrainsAffected     Int
+  affectedTrainMinutes    Float
+  createdAt               DateTime         @default(now())
+
+  @@index([corridorAnalysisId, startTime, endTime])
 }

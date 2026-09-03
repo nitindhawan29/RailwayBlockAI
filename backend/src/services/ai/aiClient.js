@@ -20,7 +20,13 @@ export const createAiClient = ({ serviceUrl, timeoutMs }) => {
     },
   });
 
-  const request = async ({ method = "GET", endpoint, data, validateResponse }) => {
+  const request = async ({
+    method = "GET",
+    endpoint,
+    data,
+    validateResponse,
+    logContext = {},
+  }) => {
     const requestId = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     const started = performance.now();
@@ -37,12 +43,16 @@ export const createAiClient = ({ serviceUrl, timeoutMs }) => {
         : response.data;
       const durationMs = Math.round(performance.now() - started);
       logAiRequest({
+        ...logContext,
         requestId,
         endpoint,
         startedAt,
         durationMs,
         success: true,
         upstreamStatus: response.status,
+        ...(typeof normalizedData?.modelVersion === "string" && {
+          modelVersion: normalizedData.modelVersion,
+        }),
       });
       const echoedRequestId = response.headers?.["x-request-id"];
       return {
@@ -56,6 +66,7 @@ export const createAiClient = ({ serviceUrl, timeoutMs }) => {
     } catch (error) {
       const normalized = normalizeAiError(error);
       logAiRequest({
+        ...logContext,
         requestId,
         endpoint,
         startedAt,

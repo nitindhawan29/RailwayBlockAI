@@ -135,6 +135,13 @@ enum CorridorAnalysisStatus {
   FAILED
 }
 
+enum ResourceMatchStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -185,14 +192,15 @@ model Section {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  fromStation      Station            @relation("FromStation", fields: [fromStationId], references: [id])
-  toStation        Station            @relation("ToStation", fields: [toStationId], references: [id])
-  assets           Asset[]
-  maintenanceTasks MaintenanceTask[]
-  trainMovements   TrainMovement[]
-  freightForecasts FreightForecast[]
-  historicalBlocks HistoricalBlock[]
-  corridorAnalyses CorridorAnalysis[]
+  fromStation           Station                 @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation             Station                 @relation("ToStation", fields: [toStationId], references: [id])
+  assets                Asset[]
+  maintenanceTasks      MaintenanceTask[]
+  trainMovements        TrainMovement[]
+  freightForecasts      FreightForecast[]
+  historicalBlocks      HistoricalBlock[]
+  corridorAnalyses      CorridorAnalysis[]
+  resourceMatchAnalyses ResourceMatchAnalysis[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -244,7 +252,7 @@ model MaintenanceTask {
   status                MaintenanceStatus @default(PENDING)
   sourceSystem          MaintenanceSource @default(USER_REQUEST)
   requestedByUserId     Int?
-  requestedBy           User?             @relation("RequestedMaintenanceTasks", fields: [requestedByUserId], references: [id])
+  requestedBy           User?             @relation("RequestedMaintenanceTasks", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   validatedAt           DateTime?
   validatedByUserId     Int?
   validatedBy           User?             @relation("ValidatedMaintenanceTasks", fields: [validatedByUserId], references: [id])
@@ -300,23 +308,24 @@ model FreightForecast {
 }
 
 model Resource {
-  id               Int                    @id @default(autoincrement())
-  resourceId       String                 @unique
+  id               Int                      @id @default(autoincrement())
+  resourceId       String                   @unique
   name             String?
   resourceType     ResourceType
   department       Department?
   baseStationId    Int
-  baseStation      Station                @relation("ResourceBaseStation", fields: [baseStationId], references: [id])
+  baseStation      Station                  @relation("ResourceBaseStation", fields: [baseStationId], references: [id])
   currentStationId Int?
-  currentStation   Station?               @relation("ResourceCurrentStation", fields: [currentStationId], references: [id])
+  currentStation   Station?                 @relation("ResourceCurrentStation", fields: [currentStationId], references: [id])
   skills           String[]
-  capacity         Int                    @default(1)
-  status           ResourceStatus         @default(AVAILABLE)
-  isActive         Boolean                @default(true)
-  source           ResourceSource         @default(MANUAL)
+  capacity         Int                      @default(1)
+  status           ResourceStatus           @default(AVAILABLE)
+  isActive         Boolean                  @default(true)
+  source           ResourceSource           @default(MANUAL)
   availability     ResourceAvailability[]
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
+  matchCandidates  ResourceMatchCandidate[]
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
 
   @@index([resourceType])
   @@index([department])
@@ -440,9 +449,9 @@ model CorridorAnalysis {
 }
 
 model CorridorCandidateWindow {
-  id                      Int              @id @default(autoincrement())
+  id                      Int                     @id @default(autoincrement())
   corridorAnalysisId      Int
-  corridorAnalysis        CorridorAnalysis @relation(fields: [corridorAnalysisId], references: [id], onDelete: Cascade)
+  corridorAnalysis        CorridorAnalysis        @relation(fields: [corridorAnalysisId], references: [id], onDelete: Cascade)
   startTime               DateTime
   endTime                 DateTime
   availabilityScore       Float?
@@ -451,7 +460,48 @@ model CorridorCandidateWindow {
   freightTrainsAffected   Int
   totalTrainsAffected     Int
   affectedTrainMinutes    Float
-  createdAt               DateTime         @default(now())
+  createdAt               DateTime                @default(now())
+  resourceMatchAnalyses   ResourceMatchAnalysis[]
 
   @@index([corridorAnalysisId, startTime, endTime])
+}
+
+model ResourceMatchAnalysis {
+  id                        Int                      @id @default(autoincrement())
+  sectionId                 Int
+  section                   Section                  @relation(fields: [sectionId], references: [id])
+  corridorCandidateWindowId Int?
+  corridorCandidateWindow   CorridorCandidateWindow? @relation(fields: [corridorCandidateWindowId], references: [id])
+  requiredStart             DateTime
+  requiredEnd               DateTime
+  status                    ResourceMatchStatus
+  requirements              Json
+  taskIdsSnapshot           Json
+  allRequirementsSatisfied  Boolean
+  modelVersion              String?
+  inputSnapshot             Json?
+  errorCode                 String?
+  errorMessage              String?
+  generatedAt               DateTime                 @default(now())
+  candidates                ResourceMatchCandidate[]
+
+  @@index([sectionId, requiredStart, requiredEnd])
+  @@index([corridorCandidateWindowId])
+}
+
+model ResourceMatchCandidate {
+  id                      Int                   @id @default(autoincrement())
+  resourceMatchAnalysisId Int
+  analysis                ResourceMatchAnalysis @relation(fields: [resourceMatchAnalysisId], references: [id], onDelete: Cascade)
+  requirementIndex        Int
+  resourceId              Int
+  resource                Resource              @relation(fields: [resourceId], references: [id])
+  availabilityProbability Float?
+  predictionClass         String?
+  eligibleByRules         Boolean
+  reasons                 Json?
+  createdAt               DateTime              @default(now())
+
+  @@unique([resourceMatchAnalysisId, requirementIndex, resourceId])
+  @@index([resourceId])
 }

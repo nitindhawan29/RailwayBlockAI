@@ -19,7 +19,9 @@
     "verify:stage9": "node scripts/verifyStage9.js",
     "verify:stage10": "node scripts/verifyStage10.js",
     "verify:stage11": "node scripts/verifyStage11.js",
-    "verify:stage12": "node scripts/verifyStage12.js"
+    "verify:stage12": "node scripts/verifyStage12.js",
+    "verify:stage13": "node scripts/verifyStage13.js",
+    "verify:stage13:real": "node scripts/verifyStage13Real.js"
   },
   "keywords": [],
   "author": "",

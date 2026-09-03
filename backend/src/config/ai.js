@@ -9,6 +9,7 @@ const AI_ENDPOINTS = {
   failureRisk: "/predict/model-2",
   priority: "/predict/model-1",
   corridor: "/predict/model-3",
+  resourceMatching: "/resources/match",
 };
 
 const configurationError = (message) =>

@@ -14,6 +14,7 @@ import freightForecastRoutes from "./routes/freightForecastRoutes.js";
 import resourceRoutes from "./routes/resourceRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import corridorRoutes from "./routes/corridorRoutes.js";
+import resourceMatchingRoutes from "./routes/resourceMatchingRoutes.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -46,6 +47,7 @@ app.use("/api/v1/freight-forecasts", freightForecastRoutes);
 app.use("/api/v1/resources", resourceRoutes);
 app.use("/api/v1/ai", aiRoutes);
 app.use("/api/v1/corridor", corridorRoutes);
+app.use("/api/v1/resource-matching", resourceMatchingRoutes);
 
 app.use((req,res) => {
     res.status(404).json({

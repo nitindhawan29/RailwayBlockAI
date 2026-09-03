@@ -71,6 +71,8 @@ export const createAiClient = ({ serviceUrl, timeoutMs }) => {
   return {
     get: (endpoint, options = {}) =>
       request({ method: "GET", endpoint, ...options }),
+    post: (endpoint, data, options = {}) =>
+      request({ method: "POST", endpoint, data, ...options }),
   };
 };
 

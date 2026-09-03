@@ -2,6 +2,13 @@ import createHttpError from "../utils/httpError.js";
 
 const DEFAULT_AI_SERVICE_URL = "http://127.0.0.1:8000";
 const DEFAULT_AI_REQUEST_TIMEOUT_MS = 10_000;
+const DEFAULT_AI_BATCH_CONCURRENCY = 5;
+const MAX_AI_BATCH_CONCURRENCY = 100;
+
+const AI_ENDPOINTS = {
+  failureRisk: "/predict/model-2",
+  priority: "/predict/model-1",
+};
 
 const configurationError = (message) =>
   createHttpError(500, `Invalid AI configuration: ${message}`);
@@ -39,12 +46,36 @@ const parseTimeout = (value) => {
   return timeoutMs;
 };
 
+const parseBatchConcurrency = (value) => {
+  const raw = value ?? String(DEFAULT_AI_BATCH_CONCURRENCY);
+  if (!/^\d+$/.test(String(raw).trim())) {
+    throw configurationError("AI_BATCH_CONCURRENCY must be a positive integer");
+  }
+
+  const concurrency = Number(raw);
+  if (
+    !Number.isSafeInteger(concurrency) ||
+    concurrency <= 0 ||
+    concurrency > MAX_AI_BATCH_CONCURRENCY
+  ) {
+    throw configurationError(
+      `AI_BATCH_CONCURRENCY must be between 1 and ${MAX_AI_BATCH_CONCURRENCY}`,
+    );
+  }
+
+  return concurrency;
+};
+
 export const getAiConfig = (environment = process.env) => ({
   serviceUrl: parseServiceUrl(environment.AI_SERVICE_URL),
   timeoutMs: parseTimeout(environment.AI_REQUEST_TIMEOUT_MS),
+  batchConcurrency: parseBatchConcurrency(environment.AI_BATCH_CONCURRENCY),
+  endpoints: AI_ENDPOINTS,
 });
 
 export const AI_CONFIG_DEFAULTS = {
   serviceUrl: DEFAULT_AI_SERVICE_URL,
   timeoutMs: DEFAULT_AI_REQUEST_TIMEOUT_MS,
+  batchConcurrency: DEFAULT_AI_BATCH_CONCURRENCY,
+  endpoints: AI_ENDPOINTS,
 };

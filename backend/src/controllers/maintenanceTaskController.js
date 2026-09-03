@@ -26,6 +26,11 @@ import {
   parseCancellationReason,
 } from "../utils/maintenanceWorkflow.js";
 import { safeUserSelect } from "../utils/safeUser.js";
+import {
+  latestPredictionQuery,
+  predictMaintenanceTask,
+  toLatestPredictionResponse,
+} from "../services/ai/maintenancePredictionService.js";
 
 const stationInclude = {
   fromStation: true,
@@ -61,6 +66,11 @@ const taskInclude = {
   },
 };
 
+const taskDetailInclude = {
+  ...taskInclude,
+  predictions: latestPredictionQuery,
+};
+
 const assetInclude = {
   section: {
     include: stationInclude,
@@ -78,7 +88,7 @@ const createDefaults = {
 };
 
 const toMaintenanceTaskResponse = (task, user, now = new Date()) => {
-  const { asset, ...taskData } = task;
+  const { asset, predictions, ...taskData } = task;
   const { section: _assetSection, ...publicAsset } = asset;
 
   return {
@@ -86,6 +96,11 @@ const toMaintenanceTaskResponse = (task, user, now = new Date()) => {
     asset: publicAsset,
     ...getOverdueState(task, now),
     allowedActions: getAllowedActions(user, task, { authorized: true }),
+    ...(Array.isArray(predictions) && {
+      latestPrediction: toLatestPredictionResponse(predictions[0], {
+        details: false,
+      }),
+    }),
   };
 };
 
@@ -123,7 +138,7 @@ const validateFinalState = (department, state) => {
 const findTask = (id) =>
   prisma.maintenanceTask.findUnique({
     where: { id },
-    include: taskInclude,
+    include: taskDetailInclude,
   });
 
 const assertTaskAccess = (user, task) => {
@@ -483,6 +498,24 @@ export const validateMaintenanceTask = async (req, res, next) => {
 
     if (result.count !== 1) {
       throw createHttpError(409, "Maintenance request workflow state changed");
+    }
+
+    try {
+      await predictMaintenanceTask({
+        taskId: id,
+        trigger: "VALIDATION",
+      });
+    } catch (predictionError) {
+      console.warn(
+        "[maintenance-prediction]",
+        JSON.stringify({
+          taskId: id,
+          trigger: "VALIDATION",
+          status: "FAILED",
+          code: predictionError?.code || "PREDICTION_FAILED",
+          predictionId: predictionError?.predictionId || null,
+        }),
+      );
     }
 
     const task = await findTask(id);

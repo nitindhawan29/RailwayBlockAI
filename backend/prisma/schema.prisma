@@ -116,6 +116,19 @@ enum ImportStatus {
   FAILED
 }
 
+enum PredictionStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum PredictionTrigger {
+  VALIDATION
+  MANUAL_REFRESH
+  BATCH_REFRESH
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -234,6 +247,8 @@ model MaintenanceTask {
   cancellationReason    String?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
+
+  predictions MaintenancePrediction[]
 }
 
 model TrainMovement {
@@ -369,4 +384,27 @@ model HistoricalBlock {
 
   @@index([sectionId, blockDate])
   @@index([department])
+}
+
+model MaintenancePrediction {
+  id                    Int               @id @default(autoincrement())
+  maintenanceTaskId     Int
+  maintenanceTask       MaintenanceTask   @relation(fields: [maintenanceTaskId], references: [id], onDelete: Cascade)
+  status                PredictionStatus
+  trigger               PredictionTrigger
+  failureProbability30d Float?
+  failureRiskClass      String?
+  failureModelVersion   String?
+  failureReasons        Json?
+  priorityScore         Float?
+  priorityClass         String?
+  priorityModelVersion  String?
+  priorityReasons       Json?
+  inputSnapshot         Json?
+  errorCode             String?
+  errorMessage          String?
+  generatedAt           DateTime          @default(now())
+
+  @@index([maintenanceTaskId, generatedAt])
+  @@index([priorityScore])
 }

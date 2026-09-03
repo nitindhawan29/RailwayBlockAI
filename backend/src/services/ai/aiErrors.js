@@ -1,6 +1,10 @@
 import axios from "axios";
 
 const definitions = {
+  AI_FEATURE_MISSING: {
+    status: 422,
+    message: "Required AI feature is unavailable",
+  },
   AI_SERVICE_UNAVAILABLE: {
     status: 503,
     message: "AI service is currently unavailable",
@@ -55,7 +59,9 @@ export const normalizeAiError = (error) => {
     if (isModelUnavailable(error)) {
       return createAiError("AI_MODEL_UNAVAILABLE");
     }
-    return createAiError("AI_REQUEST_FAILED");
+    const normalized = createAiError("AI_REQUEST_FAILED");
+    normalized.upstreamStatus = error.response.status;
+    return normalized;
   }
 
   return createAiError("AI_REQUEST_FAILED");

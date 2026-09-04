@@ -142,6 +142,13 @@ enum ResourceMatchStatus {
   FAILED
 }
 
+enum BlockAnalysisStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -192,15 +199,16 @@ model Section {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  fromStation           Station                 @relation("FromStation", fields: [fromStationId], references: [id])
-  toStation             Station                 @relation("ToStation", fields: [toStationId], references: [id])
-  assets                Asset[]
-  maintenanceTasks      MaintenanceTask[]
-  trainMovements        TrainMovement[]
-  freightForecasts      FreightForecast[]
-  historicalBlocks      HistoricalBlock[]
-  corridorAnalyses      CorridorAnalysis[]
-  resourceMatchAnalyses ResourceMatchAnalysis[]
+  fromStation            Station                  @relation("FromStation", fields: [fromStationId], references: [id])
+  toStation              Station                  @relation("ToStation", fields: [toStationId], references: [id])
+  assets                 Asset[]
+  maintenanceTasks       MaintenanceTask[]
+  trainMovements         TrainMovement[]
+  freightForecasts       FreightForecast[]
+  historicalBlocks       HistoricalBlock[]
+  corridorAnalyses       CorridorAnalysis[]
+  resourceMatchAnalyses  ResourceMatchAnalysis[]
+  candidateBlockAnalyses CandidateBlockAnalysis[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -449,9 +457,9 @@ model CorridorAnalysis {
 }
 
 model CorridorCandidateWindow {
-  id                      Int                     @id @default(autoincrement())
+  id                      Int                      @id @default(autoincrement())
   corridorAnalysisId      Int
-  corridorAnalysis        CorridorAnalysis        @relation(fields: [corridorAnalysisId], references: [id], onDelete: Cascade)
+  corridorAnalysis        CorridorAnalysis         @relation(fields: [corridorAnalysisId], references: [id], onDelete: Cascade)
   startTime               DateTime
   endTime                 DateTime
   availabilityScore       Float?
@@ -460,8 +468,9 @@ model CorridorCandidateWindow {
   freightTrainsAffected   Int
   totalTrainsAffected     Int
   affectedTrainMinutes    Float
-  createdAt               DateTime                @default(now())
+  createdAt               DateTime                 @default(now())
   resourceMatchAnalyses   ResourceMatchAnalysis[]
+  candidateBlockAnalyses  CandidateBlockAnalysis[]
 
   @@index([corridorAnalysisId, startTime, endTime])
 }
@@ -484,6 +493,7 @@ model ResourceMatchAnalysis {
   errorMessage              String?
   generatedAt               DateTime                 @default(now())
   candidates                ResourceMatchCandidate[]
+  candidateBlockAnalyses    CandidateBlockAnalysis[]
 
   @@index([sectionId, requiredStart, requiredEnd])
   @@index([corridorCandidateWindowId])
@@ -504,4 +514,41 @@ model ResourceMatchCandidate {
 
   @@unique([resourceMatchAnalysisId, requirementIndex, resourceId])
   @@index([resourceId])
+}
+
+model CandidateBlockAnalysis {
+  id                        Int                     @id @default(autoincrement())
+  sectionId                 Int
+  section                   Section                 @relation(fields: [sectionId], references: [id])
+  corridorCandidateWindowId Int
+  corridorCandidateWindow   CorridorCandidateWindow @relation(fields: [corridorCandidateWindowId], references: [id])
+  resourceMatchAnalysisId   Int?
+  resourceMatchAnalysis     ResourceMatchAnalysis?  @relation(fields: [resourceMatchAnalysisId], references: [id])
+  taskIdsSnapshot           Json
+  requestedDurationMin      Int
+  candidateStart            DateTime
+  candidateEnd              DateTime
+  status                    BlockAnalysisStatus
+  predictedDurationMin      Int?
+  durationDeltaMin          Int?
+  durationFitsWindow        Boolean?
+  fitShortfallMin           Int?
+  durationModelVersion      String?
+  durationDrivers           Json?
+  overrunProbability        Float?
+  overrunRiskClass          String?
+  overrunModelVersion       String?
+  overrunReasons            Json?
+  inputSnapshot             Json?
+  durationErrorCode         String?
+  durationErrorMessage      String?
+  overrunErrorCode          String?
+  overrunErrorMessage       String?
+  errorCode                 String?
+  errorMessage              String?
+  generatedAt               DateTime                @default(now())
+
+  @@index([sectionId, candidateStart, candidateEnd])
+  @@index([corridorCandidateWindowId])
+  @@index([resourceMatchAnalysisId])
 }

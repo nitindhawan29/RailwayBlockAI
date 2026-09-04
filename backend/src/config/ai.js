@@ -10,6 +10,8 @@ const AI_ENDPOINTS = {
   priority: "/predict/model-1",
   corridor: "/predict/model-3",
   resourceMatching: "/resources/match",
+  duration: "/predict/model-5",
+  overrun: "/predict/model-6",
 };
 
 const configurationError = (message) =>

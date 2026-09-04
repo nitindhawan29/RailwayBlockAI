@@ -153,3 +153,34 @@ The input field schemas are defined in `main.py` using `Pydantic` `BaseModel` cl
 - `Model6Input`
 
 To modify expected feature names and types for any model, update the fields inside `main.py`. The prediction pipeline automatically maps incoming JSON fields to DataFrame columns and handles missing values or column ordering automatically.
+
+## Frozen Duration and Overrun v1 contracts
+
+Both models are independent. The Overrun model does not receive or require the
+Duration model's `predictedDurationMin` output.
+
+`POST /predict/model-5` and `POST /predict/model-6` require `department` and
+`requestedDurationMin`. They accept these optional fields with the FastAPI
+defaults shown here:
+
+| JSON field | Default | Model feature |
+|---|---:|---|
+| `previousConditionPoor` | `0` | `previous_condition_poor` |
+| `crewSize` | `10.0` | `crew_size` |
+| `numberOfTasks` | `1.0` | `number_of_tasks` |
+| `timeOfDay` | `9.0` | `time_of_day` |
+| `historicalProductivity` | `0.8` | `historical_productivity` |
+| `lengthKm` | `10.0` | `length_km` |
+| `lineType` | `"Double"` | `line_type_encoded` |
+| `electrified` | `"Yes"` | `electrified_encoded` |
+
+Duration returns exactly `status`, `model_name`, `model_version`, and
+`predictedDurationMin`; its current version is `duration-v1`. Overrun returns
+exactly `status`, `model_name`, `model_version`, `overrunProbability`, and
+`riskClass`; its current version is `overrun-v1`, and its classes are `LOW`,
+`MEDIUM`, and `HIGH`. Neither v1 response currently includes drivers or
+reasons.
+
+The Node adapter validates a positive numeric Duration result and uses
+nearest-minute rounding if a future model returns a fractional value. The
+current `duration-v1` FastAPI implementation already returns whole minutes.

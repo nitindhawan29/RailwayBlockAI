@@ -149,6 +149,44 @@ enum BlockAnalysisStatus {
   FAILED
 }
 
+enum PlanningType {
+  WEEKLY
+  MONTHLY
+}
+
+enum PlanningStrategy {
+  BALANCED
+  MAX_TRAIN_AVAILABILITY
+  MAX_MAINTENANCE_CLEARANCE
+  CRITICAL_FIRST
+}
+
+enum PlanningRunStatus {
+  CREATED
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum PlanKind {
+  BASELINE
+  OPTIMIZED
+  REPLAN
+}
+
+enum PlannerEngine {
+  BASELINE_HEURISTIC
+  CP_SAT
+}
+
+enum PlanStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -171,6 +209,7 @@ model User {
   requestedMaintenanceTasks MaintenanceTask[] @relation("RequestedMaintenanceTasks")
   validatedMaintenanceTasks MaintenanceTask[] @relation("ValidatedMaintenanceTasks")
   cancelledMaintenanceTasks MaintenanceTask[] @relation("CancelledMaintenanceTasks")
+  planningRuns              PlanningRun[]
 }
 
 model Station {
@@ -209,6 +248,7 @@ model Section {
   corridorAnalyses       CorridorAnalysis[]
   resourceMatchAnalyses  ResourceMatchAnalysis[]
   candidateBlockAnalyses CandidateBlockAnalysis[]
+  maintenanceBlocks      MaintenanceBlock[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -271,7 +311,9 @@ model MaintenanceTask {
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
-  predictions MaintenancePrediction[]
+  predictions          MaintenancePrediction[]
+  blockTasks           BlockTask[]
+  planUnscheduledTasks PlanUnscheduledTask[]
 }
 
 model TrainMovement {
@@ -332,6 +374,7 @@ model Resource {
   source           ResourceSource           @default(MANUAL)
   availability     ResourceAvailability[]
   matchCandidates  ResourceMatchCandidate[]
+  blockResources   BlockResource[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
 
@@ -452,6 +495,7 @@ model CorridorAnalysis {
   errorMessage              String?
   generatedAt               DateTime                  @default(now())
   candidateWindows          CorridorCandidateWindow[]
+  maintenanceBlocks         MaintenanceBlock[]
 
   @@index([sectionId, planningStart, planningEnd])
 }
@@ -494,6 +538,7 @@ model ResourceMatchAnalysis {
   generatedAt               DateTime                 @default(now())
   candidates                ResourceMatchCandidate[]
   candidateBlockAnalyses    CandidateBlockAnalysis[]
+  maintenanceBlocks         MaintenanceBlock[]
 
   @@index([sectionId, requiredStart, requiredEnd])
   @@index([corridorCandidateWindowId])
@@ -547,8 +592,122 @@ model CandidateBlockAnalysis {
   errorCode                 String?
   errorMessage              String?
   generatedAt               DateTime                @default(now())
+  maintenanceBlocks         MaintenanceBlock[]
 
   @@index([sectionId, candidateStart, candidateEnd])
   @@index([corridorCandidateWindowId])
   @@index([resourceMatchAnalysisId])
+}
+
+model PlanningRun {
+  id                   Int               @id @default(autoincrement())
+  runId                String            @unique @default(cuid())
+  planningType         PlanningType
+  strategy             PlanningStrategy
+  horizonStart         DateTime
+  horizonEnd           DateTime
+  maxSolverTimeSeconds Int?
+  status               PlanningRunStatus @default(CREATED)
+  createdByUserId      Int
+  createdBy            User              @relation(fields: [createdByUserId], references: [id])
+  startedAt            DateTime?
+  completedAt          DateTime?
+  warnings             Json?
+  errorCode            String?
+  errorMessage         String?
+  createdAt            DateTime          @default(now())
+  plans                Plan[]
+
+  @@index([createdByUserId, createdAt])
+  @@index([status])
+}
+
+model Plan {
+  id             Int                   @id @default(autoincrement())
+  planId         String                @unique @default(cuid())
+  planningRunId  Int
+  planningRun    PlanningRun           @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  kind           PlanKind
+  plannerEngine  PlannerEngine
+  status         PlanStatus            @default(DRAFT)
+  plannerVersion String
+  generatedAt    DateTime              @default(now())
+  blocks         MaintenanceBlock[]
+  unscheduled    PlanUnscheduledTask[]
+
+  @@unique([planningRunId, kind])
+}
+
+model MaintenanceBlock {
+  id                        Int                     @id @default(autoincrement())
+  blockId                   String                  @unique @default(cuid())
+  planId                    Int
+  plan                      Plan                    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  sectionId                 Int
+  section                   Section                 @relation(fields: [sectionId], references: [id])
+  startTime                 DateTime
+  endTime                   DateTime
+  blockTypes                Json
+  requestedDurationMin      Int
+  predictedDurationMin      Int?
+  reservedDurationMin       Int
+  overrunProbability        Float?
+  overrunRiskClass          String?
+  corridorAvailabilityScore Float?
+  passengerTrainsAffected   Int?
+  freightTrainsAffected     Int?
+  affectedTrainMinutes      Float?
+  corridorAnalysisId        Int?
+  corridorAnalysis          CorridorAnalysis?       @relation(fields: [corridorAnalysisId], references: [id])
+  resourceMatchAnalysisId   Int?
+  resourceMatchAnalysis     ResourceMatchAnalysis?  @relation(fields: [resourceMatchAnalysisId], references: [id])
+  blockAnalysisId           Int?
+  blockAnalysis             CandidateBlockAnalysis? @relation(fields: [blockAnalysisId], references: [id])
+  createdAt                 DateTime                @default(now())
+  tasks                     BlockTask[]
+  resources                 BlockResource[]
+
+  @@index([planId, startTime, endTime])
+  @@index([sectionId, startTime, endTime])
+  @@index([corridorAnalysisId])
+  @@index([resourceMatchAnalysisId])
+  @@index([blockAnalysisId])
+}
+
+model BlockTask {
+  id                Int              @id @default(autoincrement())
+  blockId           Int
+  block             MaintenanceBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  maintenanceTaskId Int
+  maintenanceTask   MaintenanceTask  @relation(fields: [maintenanceTaskId], references: [id])
+
+  @@unique([blockId, maintenanceTaskId])
+  @@index([maintenanceTaskId])
+}
+
+model BlockResource {
+  id                      Int              @id @default(autoincrement())
+  blockId                 Int
+  block                   MaintenanceBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  resourceId              Int
+  resource                Resource         @relation(fields: [resourceId], references: [id])
+  availabilityProbability Float?
+  createdAt               DateTime         @default(now())
+
+  @@unique([blockId, resourceId])
+  @@index([resourceId])
+}
+
+model PlanUnscheduledTask {
+  id                Int             @id @default(autoincrement())
+  planId            Int
+  plan              Plan            @relation(fields: [planId], references: [id], onDelete: Cascade)
+  maintenanceTaskId Int
+  maintenanceTask   MaintenanceTask @relation(fields: [maintenanceTaskId], references: [id])
+  reasonCode        String
+  reasonMessage     String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([planId, maintenanceTaskId])
+  @@index([maintenanceTaskId])
 }

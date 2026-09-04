@@ -16,6 +16,7 @@ import aiRoutes from "./routes/aiRoutes.js";
 import corridorRoutes from "./routes/corridorRoutes.js";
 import resourceMatchingRoutes from "./routes/resourceMatchingRoutes.js";
 import blockAnalysisRoutes from "./routes/blockAnalysisRoutes.js";
+import planningRoutes from "./routes/planningRoutes.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -50,6 +51,7 @@ app.use("/api/v1/ai", aiRoutes);
 app.use("/api/v1/corridor", corridorRoutes);
 app.use("/api/v1/resource-matching", resourceMatchingRoutes);
 app.use("/api/v1/block-analysis", blockAnalysisRoutes);
+app.use("/api/v1/planning", planningRoutes);
 
 app.use((req,res) => {
     res.status(404).json({

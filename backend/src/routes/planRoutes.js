@@ -1,9 +1,15 @@
 import express from "express";
 import {
+  approve,
+  getAudit,
+  getLockReadiness,
   getPlan,
   getTimeline,
   getTrafficOverlay,
   getUnscheduled,
+  lock,
+  reject,
+  submit,
 } from "../controllers/planController.js";
 import authenticate from "../middleware/authenticate.js";
 import authorizeRoles from "../middleware/authorizeRoles.js";
@@ -11,6 +17,12 @@ import authorizeRoles from "../middleware/authorizeRoles.js";
 const router = express.Router();
 
 router.use(authenticate, authorizeRoles("ADMIN", "CONTROLLER"));
+router.post("/:planId/submit", submit);
+router.post("/:planId/approve", approve);
+router.post("/:planId/reject", reject);
+router.post("/:planId/lock", lock);
+router.get("/:planId/audit", getAudit);
+router.get("/:planId/lock-readiness", getLockReadiness);
 router.get("/:planId/timeline", getTimeline);
 router.get("/:planId/unscheduled", getUnscheduled);
 router.get("/:planId/traffic-overlay", getTrafficOverlay);

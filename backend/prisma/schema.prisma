@@ -185,6 +185,15 @@ enum PlanStatus {
   SUBMITTED
   APPROVED
   REJECTED
+  LOCKED
+}
+
+enum PlanAuditAction {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  LOCKED
+  ALTERNATIVE_REJECTED
 }
 
 enum OptimizationAttemptStatus {
@@ -216,6 +225,7 @@ model User {
   validatedMaintenanceTasks MaintenanceTask[] @relation("ValidatedMaintenanceTasks")
   cancelledMaintenanceTasks MaintenanceTask[] @relation("CancelledMaintenanceTasks")
   planningRuns              PlanningRun[]
+  planAuditEvents           PlanAuditEvent[]
 }
 
 model Station {
@@ -622,7 +632,9 @@ model PlanningRun {
   errorCode            String?
   errorMessage         String?
   createdAt            DateTime              @default(now())
-  plans                Plan[]
+  operationalPlanId    Int?                  @unique
+  operationalPlan      Plan?                 @relation("OperationalPlan", fields: [operationalPlanId], references: [id], onDelete: SetNull)
+  plans                Plan[]                @relation("PlanningRunPlans")
   optimizationAttempts OptimizationAttempt[]
 
   @@index([createdByUserId, createdAt])
@@ -633,7 +645,7 @@ model Plan {
   id                  Int                   @id @default(autoincrement())
   planId              String                @unique @default(cuid())
   planningRunId       Int
-  planningRun         PlanningRun           @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  planningRun         PlanningRun           @relation("PlanningRunPlans", fields: [planningRunId], references: [id], onDelete: Cascade)
   kind                PlanKind
   plannerEngine       PlannerEngine
   status              PlanStatus            @default(DRAFT)
@@ -648,8 +660,27 @@ model Plan {
   blocks              MaintenanceBlock[]
   unscheduled         PlanUnscheduledTask[]
   optimizationAttempt OptimizationAttempt?
+  operationalForRun   PlanningRun?          @relation("OperationalPlan")
+  auditEvents         PlanAuditEvent[]
 
   @@unique([planningRunId, kind])
+}
+
+model PlanAuditEvent {
+  id          Int             @id @default(autoincrement())
+  planId      Int
+  plan        Plan            @relation(fields: [planId], references: [id], onDelete: Restrict)
+  action      PlanAuditAction
+  actorUserId Int
+  actor       User            @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  fromStatus  PlanStatus?
+  toStatus    PlanStatus?
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  @@index([planId, createdAt])
+  @@index([actorUserId])
 }
 
 model OptimizationAttempt {

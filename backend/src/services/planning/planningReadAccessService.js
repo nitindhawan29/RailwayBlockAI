@@ -97,7 +97,7 @@ export const assertPlanIntegrity = (plan) => {
   }
 };
 
-export const assertPlanScope = (user, plan) => {
+export const assertPlanGeographicScope = (user, plan) => {
   assertPlanningRunAccess(user, plan.planningRun);
   for (const block of plan.blocks || []) {
     if (!canAccessSection(user, block.section)) {
@@ -110,6 +110,10 @@ export const assertPlanScope = (user, plan) => {
       throw createHttpError(403, "Plan is outside your access scope");
     }
   }
+};
+
+export const assertPlanScope = (user, plan) => {
+  assertPlanGeographicScope(user, plan);
   assertPlanIntegrity(plan);
 };
 

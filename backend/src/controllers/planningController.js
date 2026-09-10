@@ -15,6 +15,23 @@ import {
 } from "../utils/planningValidation.js";
 import { listPlanningRuns } from "../services/planning/planningRunQueryService.js";
 import { parsePlanningRunListQuery } from "../utils/planningReadValidation.js";
+import { getOperationalPlan } from "../services/planning/operationalPlanService.js";
+
+export const getRunOperationalPlan = async (req, res, next) => {
+  try {
+    const data = await getOperationalPlan(
+      req.user,
+      parsePlanningRunId(req.params.id),
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Operational plan fetched successfully",
+      data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const getRuns = async (req, res, next) => {
   try {

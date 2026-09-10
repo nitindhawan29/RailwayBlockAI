@@ -3,6 +3,7 @@ import {
   createRun,
   getRun,
   getRunBaseline,
+  getRunOperationalPlan,
   getRunOptimized,
   getRuns,
   optimizeRun,
@@ -18,6 +19,7 @@ router.get("/runs", authorizeRoles("ADMIN", "CONTROLLER"), getRuns);
 router.post("/runs/:id/optimize", authorizeRoles("ADMIN", "CONTROLLER"), optimizeRun);
 router.get("/runs/:id/baseline", authorizeRoles("ADMIN", "CONTROLLER"), getRunBaseline);
 router.get("/runs/:id/optimized", authorizeRoles("ADMIN", "CONTROLLER"), getRunOptimized);
+router.get("/runs/:id/operational-plan", authorizeRoles("ADMIN", "CONTROLLER"), getRunOperationalPlan);
 router.get("/runs/:id", authorizeRoles("ADMIN", "CONTROLLER"), getRun);
 
 export default router;

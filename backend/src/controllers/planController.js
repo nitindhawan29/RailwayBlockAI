@@ -5,10 +5,84 @@ import {
 import { getPlanTimeline } from "../services/planning/timelineService.js";
 import { getPlanTrafficOverlay } from "../services/planning/trafficOverlayService.js";
 import {
+  approvePlan,
+  rejectPlan,
+  submitPlan,
+} from "../services/planning/planApprovalService.js";
+import { lockPlan } from "../services/planning/planLockService.js";
+import { getPlanLockReadiness } from "../services/planning/planLockValidationService.js";
+import { getPlanAudit } from "../services/planning/planAuditService.js";
+import {
   parsePlanningReadId,
   parseTimelineQuery,
   parseTrafficOverlayQuery,
 } from "../utils/planningReadValidation.js";
+import {
+  parsePlanRejection,
+  parsePlanRemarks,
+} from "../utils/planWorkflowValidation.js";
+
+const workflowResponse = (plan) => ({
+  planId: plan.planId,
+  kind: plan.kind,
+  status: plan.status,
+  plannerEngine: plan.plannerEngine,
+});
+
+const performWorkflow = (operation, message, status = 200) =>
+  async (req, res, next) => {
+    try {
+      const planId = parsePlanningReadId(req.params.planId, "planId");
+      const plan = await operation(req, planId);
+      return res.status(status).json({ success: true, message, data: workflowResponse(plan) });
+    } catch (error) {
+      return next(error);
+    }
+  };
+
+export const submit = performWorkflow(
+  (req, planId) => submitPlan(req.user, planId, parsePlanRemarks(req.body)),
+  "Plan submitted successfully",
+);
+
+export const approve = performWorkflow(
+  (req, planId) => approvePlan(req.user, planId, parsePlanRemarks(req.body)),
+  "Plan approved successfully",
+);
+
+export const reject = performWorkflow(
+  (req, planId) => rejectPlan(req.user, planId, parsePlanRejection(req.body)),
+  "Plan rejected successfully",
+);
+
+export const lock = performWorkflow(
+  (req, planId) => lockPlan(req.user, planId, parsePlanRemarks(req.body)),
+  "Plan locked successfully",
+);
+
+export const getLockReadiness = async (req, res, next) => {
+  try {
+    const data = await getPlanLockReadiness(
+      req.user,
+      parsePlanningReadId(req.params.planId, "planId"),
+    );
+    return res.status(200).json({ success: true, message: "Plan lock readiness fetched successfully", data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getAudit = async (req, res, next) => {
+  try {
+    const data = await getPlanAudit(
+      req.user,
+      parsePlanningReadId(req.params.planId, "planId"),
+    );
+    return res.status(200).json({ success: true, message: "Plan audit fetched successfully", data });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const getPlan = async (req, res, next) => {
   try {

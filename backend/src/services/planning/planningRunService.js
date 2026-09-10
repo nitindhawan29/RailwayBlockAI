@@ -52,6 +52,7 @@ const planSummary = (plan) =>
 export const toPlanningRunResponse = (run) => {
   const baseline = run.plans?.find((plan) => plan.kind === "BASELINE") || null;
   const optimized = run.plans?.find((plan) => plan.kind === "OPTIMIZED") || null;
+  const operational = run.plans?.find((plan) => plan.id === run.operationalPlanId) || null;
   const attempt = run.optimizationAttempts?.[0] || null;
   return {
     runId: run.runId,
@@ -62,6 +63,7 @@ export const toPlanningRunResponse = (run) => {
     maxSolverTimeSeconds: run.maxSolverTimeSeconds,
     baselinePlanId: baseline?.planId ?? null,
     optimizedPlanId: optimized?.planId ?? null,
+    operationalPlanId: operational?.planId ?? null,
     baselinePlan: planSummary(baseline),
     optimizedPlan: planSummary(optimized),
     optimization: attempt && {

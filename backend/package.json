@@ -28,7 +28,8 @@
     "verify:stage15:real": "node scripts/verifyStage15Real.js",
     "verify:stage16": "node scripts/verifyStage16.js",
     "verify:stage16:real": "node scripts/verifyStage16Real.js",
-    "verify:stage17": "node scripts/verifyStage17.js"
+    "verify:stage17": "node scripts/verifyStage17.js",
+    "verify:stage18": "node scripts/verifyStage18.js"
   },
   "keywords": [],
   "author": "",

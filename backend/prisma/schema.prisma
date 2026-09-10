@@ -187,6 +187,12 @@ enum PlanStatus {
   REJECTED
 }
 
+enum OptimizationAttemptStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -600,42 +606,75 @@ model CandidateBlockAnalysis {
 }
 
 model PlanningRun {
-  id                   Int               @id @default(autoincrement())
-  runId                String            @unique @default(cuid())
+  id                   Int                   @id @default(autoincrement())
+  runId                String                @unique @default(cuid())
   planningType         PlanningType
   strategy             PlanningStrategy
   horizonStart         DateTime
   horizonEnd           DateTime
   maxSolverTimeSeconds Int?
-  status               PlanningRunStatus @default(CREATED)
+  status               PlanningRunStatus     @default(CREATED)
   createdByUserId      Int
-  createdBy            User              @relation(fields: [createdByUserId], references: [id])
+  createdBy            User                  @relation(fields: [createdByUserId], references: [id])
   startedAt            DateTime?
   completedAt          DateTime?
   warnings             Json?
   errorCode            String?
   errorMessage         String?
-  createdAt            DateTime          @default(now())
+  createdAt            DateTime              @default(now())
   plans                Plan[]
+  optimizationAttempts OptimizationAttempt[]
 
   @@index([createdByUserId, createdAt])
   @@index([status])
 }
 
 model Plan {
-  id             Int                   @id @default(autoincrement())
-  planId         String                @unique @default(cuid())
-  planningRunId  Int
-  planningRun    PlanningRun           @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
-  kind           PlanKind
-  plannerEngine  PlannerEngine
-  status         PlanStatus            @default(DRAFT)
-  plannerVersion String
-  generatedAt    DateTime              @default(now())
-  blocks         MaintenanceBlock[]
-  unscheduled    PlanUnscheduledTask[]
+  id                  Int                   @id @default(autoincrement())
+  planId              String                @unique @default(cuid())
+  planningRunId       Int
+  planningRun         PlanningRun           @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  kind                PlanKind
+  plannerEngine       PlannerEngine
+  status              PlanStatus            @default(DRAFT)
+  plannerVersion      String
+  solverStatus        String?
+  solverVersion       String?
+  objectiveValue      Float?
+  bestBound           Float?
+  relativeGap         Float?
+  solverWallTimeMs    Int?
+  generatedAt         DateTime              @default(now())
+  blocks              MaintenanceBlock[]
+  unscheduled         PlanUnscheduledTask[]
+  optimizationAttempt OptimizationAttempt?
 
   @@unique([planningRunId, kind])
+}
+
+model OptimizationAttempt {
+  id              Int                       @id @default(autoincrement())
+  planningRunId   Int
+  planningRun     PlanningRun               @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  optimizedPlanId Int?                      @unique
+  optimizedPlan   Plan?                     @relation(fields: [optimizedPlanId], references: [id], onDelete: SetNull)
+  status          OptimizationAttemptStatus @default(RUNNING)
+  solverStatus    String?
+  solverVersion   String?
+  objectiveValue  Float?
+  bestBound       Float?
+  relativeGap     Float?
+  wallTimeMs      Int?
+  inputSnapshot   Json?
+  outputSummary   Json?
+  errorCode       String?
+  errorMessage    String?
+  startedAt       DateTime                  @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime                  @default(now())
+
+  @@index([planningRunId, createdAt])
+  @@index([planningRunId, status])
 }
 
 model MaintenanceBlock {

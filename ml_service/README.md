@@ -184,3 +184,19 @@ reasons.
 The Node adapter validates a positive numeric Duration result and uses
 nearest-minute rounding if a future model returns a fractional value. The
 current `duration-v1` FastAPI implementation already returns whole minutes.
+
+## CP-SAT optimized planning
+
+`GET /optimizer/status` reports optimizer readiness and the five-minute slot
+resolution. `POST /optimize/plan` accepts the strict camelCase
+`PlanningRequest` contract defined in `optimizer/schemas.py`.
+
+Node sends domain timestamps, task and resource IDs, durations, scores,
+probabilities, corridor windows, resource availability windows, and traffic
+records. Python owns time-grid conversion, upward duration rounding, the risk
+buffer, candidate grouping, resource and section constraints, strategy
+objective configuration, and the solver timeout. Successful responses use
+`OPTIMAL` or `FEASIBLE`; `INFEASIBLE` and `UNKNOWN` never fabricate blocks.
+The current solver contract version is `cp-sat-v1`.
+The Node HTTP timeout is never shorter than the per-run solver budget plus
+`OPTIMIZER_HTTP_SAFETY_MARGIN_MS`.

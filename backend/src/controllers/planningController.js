@@ -6,6 +6,10 @@ import {
   toPlanningRunResponse,
 } from "../services/planning/planningRunService.js";
 import {
+  getOptimizedPlan,
+  optimizePlanningRun,
+} from "../services/optimizer/optimizedPlannerService.js";
+import {
   parsePlanningRunBody,
   parsePlanningRunId,
 } from "../utils/planningValidation.js";
@@ -49,6 +53,58 @@ export const getRunBaseline = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Baseline plan fetched successfully",
+      data: toBaselinePlanResponse(plan),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const optimizeRun = async (req, res, next) => {
+  try {
+    const outcome = await optimizePlanningRun(
+      req.user,
+      parsePlanningRunId(req.params.id),
+    );
+    const plan = outcome.plan;
+    return res.status(200).json({
+      success: true,
+      message: plan ? "Optimized plan created successfully" : "Optimization completed without a plan",
+      data: {
+        planningRunId: outcome.run.runId,
+        solverStatus: outcome.result.solverStatus,
+        optimizedPlan: plan && {
+          planId: plan.planId,
+          plannerEngine: plan.plannerEngine,
+          plannerVersion: plan.plannerVersion,
+          status: plan.status,
+          blockCount: plan.blocks.length,
+          scheduledTasks: plan.blocks.reduce((count, block) => count + block.tasks.length, 0),
+          unscheduledTasks: plan.unscheduled.length,
+        },
+        solver: {
+          wallTimeMs: outcome.result.solverTimeMs,
+          objectiveValue: outcome.result.objectiveValue,
+          bestBound: outcome.result.bestBound,
+          relativeGap: outcome.result.relativeGap,
+          version: outcome.result.solverVersion,
+        },
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getRunOptimized = async (req, res, next) => {
+  try {
+    const plan = await getOptimizedPlan(
+      req.user,
+      parsePlanningRunId(req.params.id),
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Optimized plan fetched successfully",
       data: toBaselinePlanResponse(plan),
     });
   } catch (error) {

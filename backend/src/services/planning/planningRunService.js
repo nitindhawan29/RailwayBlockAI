@@ -10,8 +10,11 @@ import { selectPlanningTasks } from "./planningTaskSelector.js";
 
 const runInclude = {
   plans: {
-    where: { kind: "BASELINE" },
     include: baselinePlanInclude,
+  },
+  optimizationAttempts: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 1,
   },
 };
 
@@ -35,14 +38,21 @@ const planSummary = (plan) =>
   plan && {
     planId: plan.planId,
     plannerVersion: plan.plannerVersion,
-    eligibleTasks: plan.blocks.length + plan.unscheduled.length,
-    scheduledTasks: plan.blocks.length,
+    eligibleTasks:
+      plan.blocks.reduce((count, block) => count + block.tasks.length, 0) +
+      plan.unscheduled.length,
+    scheduledTasks: plan.blocks.reduce(
+      (count, block) => count + block.tasks.length,
+      0,
+    ),
     unscheduledTasks: plan.unscheduled.length,
     blockCount: plan.blocks.length,
   };
 
 export const toPlanningRunResponse = (run) => {
   const baseline = run.plans?.find((plan) => plan.kind === "BASELINE") || null;
+  const optimized = run.plans?.find((plan) => plan.kind === "OPTIMIZED") || null;
+  const attempt = run.optimizationAttempts?.[0] || null;
   return {
     runId: run.runId,
     planningType: run.planningType,
@@ -50,7 +60,19 @@ export const toPlanningRunResponse = (run) => {
     status: run.status,
     horizon: { start: run.horizonStart, end: run.horizonEnd },
     maxSolverTimeSeconds: run.maxSolverTimeSeconds,
+    baselinePlanId: baseline?.planId ?? null,
+    optimizedPlanId: optimized?.planId ?? null,
     baselinePlan: planSummary(baseline),
+    optimizedPlan: planSummary(optimized),
+    optimization: attempt && {
+      status: attempt.status,
+      solverStatus: attempt.solverStatus,
+      solverVersion: attempt.solverVersion,
+      wallTimeMs: attempt.wallTimeMs,
+      objectiveValue: attempt.objectiveValue,
+      bestBound: attempt.bestBound,
+      relativeGap: attempt.relativeGap,
+    },
     warnings: Array.isArray(run.warnings) ? run.warnings : [],
     startedAt: run.startedAt,
     completedAt: run.completedAt,
@@ -66,6 +88,12 @@ export const toBaselinePlanResponse = (plan) => ({
   kind: plan.kind,
   plannerEngine: plan.plannerEngine,
   plannerVersion: plan.plannerVersion,
+  solverStatus: plan.solverStatus,
+  solverVersion: plan.solverVersion,
+  objectiveValue: plan.objectiveValue,
+  bestBound: plan.bestBound,
+  relativeGap: plan.relativeGap,
+  solverWallTimeMs: plan.solverWallTimeMs,
   status: plan.status,
   generatedAt: plan.generatedAt,
   blocks: plan.blocks.map((block) => ({

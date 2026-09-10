@@ -3,6 +3,8 @@ import {
   createRun,
   getRun,
   getRunBaseline,
+  getRunOptimized,
+  optimizeRun,
 } from "../controllers/planningController.js";
 import authenticate from "../middleware/authenticate.js";
 import authorizeRoles from "../middleware/authorizeRoles.js";
@@ -11,7 +13,9 @@ const router = express.Router();
 
 router.use(authenticate);
 router.post("/runs", authorizeRoles("ADMIN", "CONTROLLER"), createRun);
+router.post("/runs/:id/optimize", authorizeRoles("ADMIN", "CONTROLLER"), optimizeRun);
 router.get("/runs/:id/baseline", authorizeRoles("ADMIN", "CONTROLLER"), getRunBaseline);
+router.get("/runs/:id/optimized", authorizeRoles("ADMIN", "CONTROLLER"), getRunOptimized);
 router.get("/runs/:id", authorizeRoles("ADMIN", "CONTROLLER"), getRun);
 
 export default router;

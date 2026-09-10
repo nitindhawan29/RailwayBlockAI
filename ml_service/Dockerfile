@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the models directory containing all 15 .pkl files and main.py application
 COPY models /app/models
 COPY data /app/data
+COPY optimizer /app/optimizer
 COPY main.py /app/main.py
 
 # Expose container port for FastAPI

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, AliasChoices, ConfigDict, model_validator
 import pandas as pd
 import numpy as np
@@ -9,6 +10,21 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Union, Optional, Literal
+
+try:
+    from optimizer.output import CP_SAT_SOLVER_VERSION
+    from optimizer.planner import (
+        PlanningOrchestrationError,
+        run_planning_request,
+    )
+    from optimizer.schemas import PlanningRequest, PlanningResponse
+except ModuleNotFoundError:
+    from ml_service.optimizer.output import CP_SAT_SOLVER_VERSION
+    from ml_service.optimizer.planner import (
+        PlanningOrchestrationError,
+        run_planning_request,
+    )
+    from ml_service.optimizer.schemas import PlanningRequest, PlanningResponse
 
 # Global state dictionary for storing loaded ML assets in memory
 ml_assets: Dict[str, Any] = {}
@@ -110,6 +126,37 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.get("/optimizer/status", tags=["Optimizer"])
+async def optimizer_status():
+    return {
+        "success": True,
+        "loaded": True,
+        "solverVersion": CP_SAT_SOLVER_VERSION,
+        "slotResolutionMinutes": 5,
+    }
+
+
+@app.post(
+    "/optimize/plan",
+    tags=["Optimizer"],
+    summary="Run CP-SAT optimized maintenance planning",
+    response_model=PlanningResponse,
+)
+async def optimize_plan(payload: PlanningRequest):
+    try:
+        return await run_in_threadpool(run_planning_request, payload)
+    except PlanningOrchestrationError as error:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"code": "OPTIMIZER_INPUT_UNSUPPORTED", "detail": str(error)},
+        )
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"code": "OPTIMIZER_ERROR", "detail": "Optimization failed"},
+        )
 
 
 # =====================================================================

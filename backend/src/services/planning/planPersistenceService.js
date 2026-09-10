@@ -34,12 +34,22 @@ export const baselinePlanInclude = {
     include: {
       section: { include: { fromStation: true, toStation: true } },
       tasks: { include: { maintenanceTask: true } },
-      resources: { include: { resource: true } },
+      resources: {
+        include: {
+          resource: { include: { baseStation: true, currentStation: true } },
+        },
+      },
     },
     orderBy: [{ startTime: "asc" }, { blockId: "asc" }],
   },
   unscheduled: {
-    include: { maintenanceTask: true },
+    include: {
+      maintenanceTask: {
+        include: {
+          section: { include: { fromStation: true, toStation: true } },
+        },
+      },
+    },
     orderBy: [{ maintenanceTaskId: "asc" }],
   },
 };

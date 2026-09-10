@@ -7,6 +7,10 @@ import {
   persistBaselinePlan,
 } from "./planPersistenceService.js";
 import { selectPlanningTasks } from "./planningTaskSelector.js";
+import {
+  assertPlanScope,
+  assertPlanningRunAccess,
+} from "./planningReadAccessService.js";
 
 const runInclude = {
   plans: {
@@ -25,19 +29,15 @@ const planningError = (status, code, message) => {
   return error;
 };
 
-const canAccessRun = (user, run) =>
-  user.role === "ADMIN" || run.createdByUserId === user.id;
-
-const assertRunAccess = (user, run) => {
-  if (!canAccessRun(user, run)) {
-    throw createHttpError(403, "Planning run is outside your access scope");
-  }
-};
-
 const planSummary = (plan) =>
   plan && {
     planId: plan.planId,
+    kind: plan.kind,
+    plannerEngine: plan.plannerEngine,
     plannerVersion: plan.plannerVersion,
+    status: plan.status,
+    solverStatus: plan.solverStatus,
+    solverVersion: plan.solverVersion,
     eligibleTasks:
       plan.blocks.reduce((count, block) => count + block.tasks.length, 0) +
       plan.unscheduled.length,
@@ -214,18 +214,20 @@ export const createPlanningRun = async (
 export const getPlanningRun = async (user, runId) => {
   const run = await loadRun(runId);
   if (!run) throw createHttpError(404, "Planning run not found");
-  assertRunAccess(user, run);
+  assertPlanningRunAccess(user, run);
+  for (const plan of run.plans) assertPlanScope(user, { ...plan, planningRun: run });
   return run;
 };
 
 export const getBaselinePlan = async (user, runId) => {
   const run = await prisma.planningRun.findUnique({ where: { runId } });
   if (!run) throw createHttpError(404, "Planning run not found");
-  assertRunAccess(user, run);
+  assertPlanningRunAccess(user, run);
   const plan = await prisma.plan.findUnique({
     where: { planningRunId_kind: { planningRunId: run.id, kind: "BASELINE" } },
     include: baselinePlanInclude,
   });
   if (!plan) throw createHttpError(404, "Baseline plan not found");
+  assertPlanScope(user, { ...plan, planningRun: run });
   return plan;
 };

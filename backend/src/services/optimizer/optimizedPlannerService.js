@@ -8,6 +8,7 @@ import {
 import { buildOptimizerInput } from "./optimizerInputBuilder.js";
 import { getOptimizerClient } from "./optimizerClient.js";
 import { validateOptimizerResponse } from "./optimizerContractValidator.js";
+import { assertPlanScope } from "../planning/planningReadAccessService.js";
 
 const successfulStatuses = new Set(["OPTIMAL", "FEASIBLE"]);
 
@@ -168,5 +169,6 @@ export const getOptimizedPlan = async (user, runId, { client = prisma } = {}) =>
     include: optimizedPlanInclude,
   });
   if (!plan) throw planningError(404, "OPTIMIZED_PLAN_NOT_FOUND", "Optimized plan not found");
+  assertPlanScope(user, { ...plan, planningRun: run });
   return plan;
 };

@@ -13,6 +13,24 @@ import {
   parsePlanningRunBody,
   parsePlanningRunId,
 } from "../utils/planningValidation.js";
+import { listPlanningRuns } from "../services/planning/planningRunQueryService.js";
+import { parsePlanningRunListQuery } from "../utils/planningReadValidation.js";
+
+export const getRuns = async (req, res, next) => {
+  try {
+    const data = await listPlanningRuns(
+      req.user,
+      parsePlanningRunListQuery(req.query),
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Planning runs fetched successfully",
+      data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const createRun = async (req, res, next) => {
   try {

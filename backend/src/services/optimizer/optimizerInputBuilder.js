@@ -16,7 +16,7 @@ const domainError = (code, message) => {
   return error;
 };
 
-const taskUniverseIds = (baseline) => [
+export const taskUniverseIds = (baseline) => [
   ...baseline.blocks.flatMap((block) =>
     block.tasks.map((item) => item.maintenanceTask.taskId),
   ),
@@ -68,14 +68,28 @@ const latestAnalysisByTaskId = (analyses, universe) => {
 };
 
 export const buildOptimizerInput = async (
-  { user, run, baseline },
+  {
+    user,
+    run,
+    baseline,
+    taskIds: explicitTaskIds,
+    allowedTaskStatuses = ["VALIDATED"],
+    fixedBlocks = [],
+    optimizerMode = "NORMAL",
+    effectiveAt = null,
+    disruptions = null,
+    delayedTrain = null,
+  },
   { client = prisma, config = getOptimizerConfig() } = {},
 ) => {
-  const ids = taskUniverseIds(baseline);
+  const ids = explicitTaskIds ?? taskUniverseIds(baseline);
   if (ids.length !== new Set(ids).size) {
     throw domainError("BASELINE_TASK_UNIVERSE_INVALID", "Baseline task universe contains duplicates");
   }
   const universe = new Set(ids);
+  const planningFloor = optimizerMode === "REPLAN" && effectiveAt
+    ? effectiveAt
+    : run.horizonStart;
   const [tasks, analyses] = await Promise.all([
     client.maintenanceTask.findMany({
       where: { taskId: { in: ids } },
@@ -94,10 +108,10 @@ export const buildOptimizerInput = async (
     throw domainError("BASELINE_TASK_UNIVERSE_INVALID", "A baseline MaintenanceTask no longer exists");
   }
   for (const task of tasks) {
-    if (task.status !== "VALIDATED") {
+    if (!allowedTaskStatuses.includes(task.status)) {
       throw domainError(
         "BASELINE_TASK_CHANGED",
-        `MaintenanceTask ${task.taskId} is no longer VALIDATED; create a new PlanningRun`,
+        `MaintenanceTask ${task.taskId} is not eligible for this planning context`,
       );
     }
     if (!canAccessSection(user, task.section)) {
@@ -158,7 +172,7 @@ export const buildOptimizerInput = async (
       1,
     );
     const prediction = task.predictions[0];
-    const effectiveStart = new Date(Math.max(task.earliestStart, run.horizonStart));
+    const effectiveStart = new Date(Math.max(task.earliestStart, planningFloor));
     const effectiveEnd = new Date(Math.min(task.latestFinish, run.horizonEnd));
     const context = {
       ...task,
@@ -227,12 +241,19 @@ export const buildOptimizerInput = async (
       { ...resource, databaseId: databaseResourceById.get(resource.resourceId).id },
     ]),
   );
-  const sectionCode = new Map(tasks.map((task) => [task.sectionId, task.section.externalId]));
+  const sectionCode = new Map([
+    ...baseline.blocks.map((block) => [block.sectionId, block.section.externalId]),
+    ...baseline.unscheduled.map((item) => [
+      item.maintenanceTask.sectionId,
+      item.maintenanceTask.section.externalId,
+    ]),
+    ...tasks.map((task) => [task.sectionId, task.section.externalId]),
+  ]);
   const seenWindows = new Set();
   const optimizerWindows = candidateWindows
     .map((window) => ({
       sectionId: sectionCode.get(window.corridorAnalysis.sectionId),
-      startTime: new Date(Math.max(window.startTime, run.horizonStart)).toISOString(),
+      startTime: new Date(Math.max(window.startTime, planningFloor)).toISOString(),
       endTime: new Date(Math.min(window.endTime, run.horizonEnd)).toISOString(),
       estimatedTrainsAffected: window.totalTrainsAffected,
       trafficLoadScore: finite(window.trafficLoadScore, window.totalTrainsAffected),
@@ -244,28 +265,40 @@ export const buildOptimizerInput = async (
       return true;
     });
   const maxSolverTimeSeconds = run.maxSolverTimeSeconds ?? config.defaultMaxSolverTimeSeconds;
+  const effectivePassenger = (delayedTrain
+    ? [
+        ...passenger.filter((movement) => movement.movementId !== delayedTrain.movementId),
+        delayedTrain,
+      ]
+    : passenger).filter((movement) => movement.exitTime > planningFloor);
+  const effectiveFreight = freight.filter((movement) => movement.exitTime > planningFloor);
   const payload = {
     runId: run.runId,
     planningHorizon: { start: run.horizonStart.toISOString(), end: run.horizonEnd.toISOString() },
     strategy: run.strategy,
     maxSolverTimeSeconds,
+    mode: optimizerMode,
+    ...(optimizerMode === "REPLAN" && effectiveAt
+      ? { effectiveAt: effectiveAt.toISOString() }
+      : {}),
+    disruptions: disruptions ?? { unavailableResources: [] },
     tasks: optimizerTasks,
     candidateWindows: optimizerWindows,
     useCandidateWindows: optimizerWindows.length > 0,
     availableResources: optimizerResources,
-    trainMovements: passenger.map((movement) => ({
+    trainMovements: effectivePassenger.map((movement) => ({
       trainId: movement.trainId,
       sectionId: sectionCode.get(movement.sectionId),
-      entryTime: movement.entryTime.toISOString(),
+      entryTime: new Date(Math.max(movement.entryTime, planningFloor)).toISOString(),
       exitTime: movement.exitTime.toISOString(),
     })),
-    freightForecasts: freight.map((movement) => ({
+    freightForecasts: effectiveFreight.map((movement) => ({
       trainId: movement.trainId,
       sectionId: sectionCode.get(movement.sectionId),
-      entryTime: movement.entryTime.toISOString(),
+      entryTime: new Date(Math.max(movement.entryTime, planningFloor)).toISOString(),
       exitTime: movement.exitTime.toISOString(),
     })),
-    fixedBlocks: [],
+    fixedBlocks,
   };
   return {
     payload,
@@ -274,7 +307,7 @@ export const buildOptimizerInput = async (
       horizonEnd: run.horizonEnd,
       tasks: taskContext,
       resources: resourceContext,
-      sections: new Map(tasks.map((task) => [task.section.externalId, task.sectionId])),
+      sections: new Map([...sectionCode].map(([id, code]) => [code, id])),
     },
     snapshot: {
       planningRunId: run.runId,
@@ -283,11 +316,14 @@ export const buildOptimizerInput = async (
       taskCount: ids.length,
       candidateCount: optimizerWindows.length,
       resourceCount: optimizerResources.length,
-      trafficIntervalCount: passenger.length + freight.length,
+      trafficIntervalCount: effectivePassenger.length + effectiveFreight.length,
       horizon: payload.planningHorizon,
       strategy: run.strategy,
       maxSolverTimeSeconds,
       solverContractVersion: "cp-sat-v1",
+      optimizerMode,
+      fixedBlockCount: fixedBlocks.length,
+      disruptions: disruptions ?? { unavailableResources: [] },
     },
   };
 };

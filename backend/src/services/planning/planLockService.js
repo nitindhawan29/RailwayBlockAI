@@ -30,6 +30,9 @@ const throwReadinessConflict = (plan, readiness) => {
     );
   }
   const conflict = readiness.conflicts[0] || { code: "PLAN_NOT_LOCKABLE" };
+  if (conflict.code === "REPLAN_SOURCE_SUPERSEDED") {
+    throw conflictError("REPLAN_SOURCE_SUPERSEDED", "Replan source is no longer the current operational Plan");
+  }
   throw conflictError(conflict.code, "Plan is not ready to lock");
 };
 
@@ -38,6 +41,10 @@ const lockOnce = async (user, planId, remarks, client) =>
     async (transaction) => {
       const initial = await loadPlanForLock(user, planId, { client: transaction });
       await advisoryLock(transaction, 1800, initial.planningRunId);
+      if (initial.kind === "REPLAN" && initial.sourcePlanId) {
+        await advisoryLock(transaction, 1803, initial.sourcePlanId);
+        await advisoryLock(transaction, 1800, initial.sourcePlan.planningRunId);
+      }
       let plan = await loadPlanForLock(user, planId, { client: transaction });
 
       const sectionIds = [...new Set(plan.blocks.map((block) => block.sectionId))].sort((a, b) => a - b);
@@ -57,15 +64,78 @@ const lockOnce = async (user, planId, remarks, client) =>
         throw conflictError("INVALID_PLAN_TRANSITION", "Plan is no longer APPROVED");
       }
 
-      const transitionedTasks = await transaction.maintenanceTask.updateMany({
-        where: { id: { in: readiness.scheduledTaskIds }, status: "VALIDATED" },
-        data: { status: "PLANNED" },
-      });
-      if (transitionedTasks.count !== readiness.scheduledTaskIds.length) {
-        throw conflictError(
-          "TASK_STATE_CONFLICT",
-          "One or more scheduled tasks changed state while locking",
-        );
+      let displacedTaskCount = 0;
+      let newlyPlannedTaskCount = 0;
+      if (plan.kind === "REPLAN") {
+        const sourceTasks = await transaction.blockTask.findMany({
+          where: { block: { is: { planId: plan.sourcePlanId } } },
+          select: { maintenanceTaskId: true },
+        });
+        const sourceIds = new Set(sourceTasks.map((item) => item.maintenanceTaskId));
+        const replacementIds = new Set(readiness.scheduledTaskIds);
+        const displacedIds = [...sourceIds].filter((id) => !replacementIds.has(id));
+        const newIds = [...replacementIds].filter((id) => !sourceIds.has(id));
+        const displaced = await transaction.maintenanceTask.updateMany({
+          where: { id: { in: displacedIds }, status: "PLANNED" },
+          data: { status: "VALIDATED" },
+        });
+        if (displaced.count !== displacedIds.length) {
+          throw conflictError("TASK_STATE_CONFLICT", "A displaced source task changed state while locking");
+        }
+        const newlyPlanned = await transaction.maintenanceTask.updateMany({
+          where: { id: { in: newIds }, status: "VALIDATED" },
+          data: { status: "PLANNED" },
+        });
+        if (newlyPlanned.count !== newIds.length) {
+          throw conflictError("TASK_STATE_CONFLICT", "A new replan task changed state while locking");
+        }
+        displacedTaskCount = displaced.count;
+        newlyPlannedTaskCount = newlyPlanned.count;
+        const supersededAt = new Date();
+        const superseded = await transaction.plan.updateMany({
+          where: { id: plan.sourcePlanId, status: "LOCKED" },
+          data: { status: "SUPERSEDED", supersededAt },
+        });
+        if (superseded.count !== 1) {
+          throw conflictError("REPLAN_SOURCE_SUPERSEDED", "Replan source is no longer LOCKED");
+        }
+        const released = await transaction.planningRun.updateMany({
+          where: {
+            id: plan.sourcePlan.planningRunId,
+            operationalPlanId: plan.sourcePlanId,
+          },
+          data: { operationalPlanId: null },
+        });
+        if (released.count !== 1) {
+          throw conflictError("REPLAN_SOURCE_SUPERSEDED", "Replan source is no longer operational");
+        }
+        await transaction.planAuditEvent.create({
+          data: {
+            planId: plan.sourcePlanId,
+            action: "SUPERSEDED",
+            actorUserId: user.id,
+            fromStatus: "LOCKED",
+            toStatus: "SUPERSEDED",
+            reason: plan.resultReplanningRun?.reason ?? remarks,
+            metadata: {
+              replacementPlanId: plan.planId,
+              replanId: plan.resultReplanningRun?.replanId ?? null,
+              triggerType: plan.resultReplanningRun?.triggerType ?? null,
+            },
+          },
+        });
+      } else {
+        const transitionedTasks = await transaction.maintenanceTask.updateMany({
+          where: { id: { in: readiness.scheduledTaskIds }, status: "VALIDATED" },
+          data: { status: "PLANNED" },
+        });
+        if (transitionedTasks.count !== readiness.scheduledTaskIds.length) {
+          throw conflictError(
+            "TASK_STATE_CONFLICT",
+            "One or more scheduled tasks changed state while locking",
+          );
+        }
+        newlyPlannedTaskCount = transitionedTasks.count;
       }
 
       const selected = await transaction.planningRun.updateMany({
@@ -122,6 +192,10 @@ const lockOnce = async (user, planId, remarks, client) =>
           metadata: {
             scheduledTaskCount: readiness.scheduledTaskIds.length,
             rejectedAlternativeCount: siblings.length,
+            replanId: plan.resultReplanningRun?.replanId ?? null,
+            sourcePlanId: plan.sourcePlan?.planId ?? null,
+            displacedTaskCount,
+            newlyPlannedTaskCount,
           },
         },
       });

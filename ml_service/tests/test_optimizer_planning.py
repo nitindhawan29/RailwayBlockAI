@@ -1,6 +1,8 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from ml_service.main import optimize_plan
 from ml_service.optimizer.planner import run_planning_request
 from ml_service.optimizer.schemas import PlanningRequest, SolverStatus
@@ -186,3 +188,79 @@ def test_fastapi_optimizer_adapter_returns_canonical_response():
     assert result.solver_status is SolverStatus.OPTIMAL
     assert result.solver_version == "cp-sat-v1"
     assert result.blocks[0].task_ids == ["HTTP_A"]
+
+
+def test_replan_mode_requires_effective_at():
+    payload = request([]).model_dump(by_alias=True, mode="json")
+    payload["mode"] = "REPLAN"
+    with pytest.raises(ValueError, match="effectiveAt is required"):
+        PlanningRequest.model_validate(payload)
+
+
+def test_replan_fixed_block_is_preserved_as_a_hard_constraint():
+    fixed = [{
+        "blockId": "LOCKED_A",
+        "sectionId": "SEC_A",
+        "startTime": START.isoformat(),
+        "endTime": (START + timedelta(hours=1)).isoformat(),
+        "taskIds": ["FIXED_TASK"],
+        "resourceIds": [],
+        "blockTypes": ["TRAFFIC"],
+    }]
+    result = run_planning_request(request(
+        [task("MOVABLE", duration=30)],
+        mode="REPLAN",
+        effectiveAt=START.isoformat(),
+        fixedBlocks=fixed,
+    ))
+    assert result.solver_status is SolverStatus.OPTIMAL
+    assert result.blocks[0].start_time >= START + timedelta(hours=1)
+
+
+def test_replan_resource_outage_is_enforced_inside_optimizer():
+    requiring = {**task("OUTAGE_TASK", duration=30), "towerWagonRequired": True}
+    resources = [{
+        "resourceId": "TW_OUT",
+        "resourceType": "TOWER_WAGON",
+        "availabilityProbability": 1,
+        "eligibleTaskIds": ["OUTAGE_TASK"],
+        "availabilityWindows": [{
+            "start": START.isoformat(),
+            "end": (START + timedelta(hours=2)).isoformat(),
+        }],
+    }]
+    result = run_planning_request(request(
+        [requiring],
+        mode="REPLAN",
+        effectiveAt=START.isoformat(),
+        availableResources=resources,
+        disruptions={"unavailableResources": [{
+            "resourceId": "TW_OUT",
+            "unavailableFrom": START.isoformat(),
+            "unavailableTo": (START + timedelta(hours=2)).isoformat(),
+        }]},
+    ))
+    assert result.solver_status is SolverStatus.OPTIMAL
+    assert result.blocks == []
+    assert [item.task_id for item in result.unscheduled_tasks] == ["OUTAGE_TASK"]
+
+
+def test_replan_section_disruption_is_a_hard_constraint_for_all_block_types():
+    result = run_planning_request(request(
+        [task("DELAYED_SECTION_TASK", duration=30)],
+        mode="REPLAN",
+        effectiveAt=START.isoformat(),
+        disruptions={"unavailableSectionIntervals": [{
+            "sectionId": "SEC_A",
+            "unavailableFrom": START.isoformat(),
+            "unavailableTo": (START + timedelta(hours=1)).isoformat(),
+        }]},
+    ))
+    assert result.solver_status is SolverStatus.OPTIMAL
+    assert result.blocks[0].start_time >= START + timedelta(hours=1)
+
+
+def test_normal_mode_output_remains_deterministic():
+    normal = request([task("NORMAL", duration=30)])
+    explicit = request([task("NORMAL", duration=30)], mode="NORMAL")
+    assert run_planning_request(normal).model_dump() == run_planning_request(explicit).model_dump()

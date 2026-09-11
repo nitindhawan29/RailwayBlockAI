@@ -7,6 +7,8 @@ import {
   getTimeline,
   getTrafficOverlay,
   getUnscheduled,
+  getReplanHistory,
+  getCurrentOperational,
   lock,
   reject,
   submit,
@@ -18,6 +20,7 @@ import { getKpis } from "../controllers/kpiController.js";
 const router = express.Router();
 
 router.use(authenticate, authorizeRoles("ADMIN", "CONTROLLER"));
+router.get("/current-operational", getCurrentOperational);
 router.post("/:planId/submit", submit);
 router.post("/:planId/approve", approve);
 router.post("/:planId/reject", reject);
@@ -28,6 +31,7 @@ router.get("/:planId/timeline", getTimeline);
 router.get("/:planId/unscheduled", getUnscheduled);
 router.get("/:planId/traffic-overlay", getTrafficOverlay);
 router.get("/:planId/kpis", getKpis);
+router.get("/:planId/replan-history", getReplanHistory);
 router.get("/:planId", getPlan);
 
 export default router;

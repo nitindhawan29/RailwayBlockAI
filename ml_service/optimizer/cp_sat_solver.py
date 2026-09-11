@@ -24,6 +24,7 @@ from .schemas import (
     PlanningTask,
     SolverStatus,
     TrainMovement,
+    UnavailableSectionInterval,
 )
 from .time_utils import SolverTimeGrid
 
@@ -432,6 +433,32 @@ def _traffic_occupancies(
             )
         )
     return tuple(occupancies)
+
+
+def _section_disruption_occupancies(
+    values: Sequence[UnavailableSectionInterval],
+    time_grid: SolverTimeGrid,
+    horizon_slots: int,
+) -> tuple[_TrafficOccupancy, ...]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise TypeError("unavailable_section_intervals must be a sequence")
+    records: list[_TrafficRecord] = []
+    for index, value in enumerate(values):
+        if not isinstance(value, UnavailableSectionInterval):
+            raise TypeError(
+                "unavailable_section_intervals"
+                f"[{index}] must be an UnavailableSectionInterval"
+            )
+        records.append(
+            _TrafficRecord(
+                source_type="DISRUPTION",
+                train_id=f"DISRUPTION_{index}",
+                section_id=value.section_id,
+                entry_time=value.unavailable_from,
+                exit_time=value.unavailable_to,
+            )
+        )
+    return _traffic_occupancies(records, time_grid, horizon_slots)
 
 
 def _task_lookup(tasks: Sequence[PlanningTask]) -> dict[str, PlanningTask]:
@@ -845,6 +872,7 @@ def solve_replanning_schedule(
     available_resources: Sequence[AvailableResource] = (),
     train_movements: Sequence[TrainMovement] = (),
     freight_forecasts: Sequence[FreightForecast] = (),
+    unavailable_section_intervals: Sequence[UnavailableSectionInterval] = (),
 ) -> ReplanScheduleResult:
     """Re-optimize movable work around authoritative fixed maintenance blocks."""
 
@@ -863,6 +891,7 @@ def solve_replanning_schedule(
             available_resources=available_resources,
             fixed_blocks=fixed_blocks,
             strategy=None,
+            unavailable_section_intervals=unavailable_section_intervals,
         ),
     )
 
@@ -878,6 +907,7 @@ def solve_strategy_schedule(
     train_movements: Sequence[TrainMovement] = (),
     freight_forecasts: Sequence[FreightForecast] = (),
     max_solver_time_seconds: float | None = None,
+    unavailable_section_intervals: Sequence[UnavailableSectionInterval] = (),
 ) -> ReplanScheduleResult:
     """Optimize feasible movable work using an exact CP-9 strategy objective."""
 
@@ -899,6 +929,7 @@ def solve_strategy_schedule(
             fixed_blocks=fixed_blocks,
             strategy=strategy,
             max_solver_time_seconds=max_solver_time_seconds,
+            unavailable_section_intervals=unavailable_section_intervals,
         ),
     )
 
@@ -915,6 +946,7 @@ def _solve_schedule(
     fixed_blocks: Sequence[FixedBlock] | None,
     strategy: PlanningStrategy | None,
     max_solver_time_seconds: float | None = None,
+    unavailable_section_intervals: Sequence[UnavailableSectionInterval] = (),
 ) -> BasicScheduleResult | ResourceScheduleResult | ReplanScheduleResult:
     canonical_candidates = _validate_inputs(candidates, time_grid, horizon_end)
     traffic_records = _canonical_traffic_records(
@@ -923,6 +955,11 @@ def _solve_schedule(
     )
     horizon_slots = time_grid.complete_horizon_slots(horizon_end)
     occupancies = _traffic_occupancies(traffic_records, time_grid, horizon_slots)
+    disruption_occupancies = _section_disruption_occupancies(
+        unavailable_section_intervals,
+        time_grid,
+        horizon_slots,
+    )
     resource_mode = resource_tasks is not None
     replan_mode = fixed_blocks is not None
     resources: tuple[AvailableResource, ...] = ()
@@ -1045,6 +1082,26 @@ def _solve_schedule(
             (),
         ):
             model.add_no_overlap([candidate_variables.interval, traffic_interval])
+
+    disruption_intervals_by_section: dict[
+        str,
+        list[cp_model.IntervalVar],
+    ] = defaultdict(list)
+    for index, occupancy in enumerate(disruption_occupancies):
+        interval = model.new_fixed_size_interval_var(
+            occupancy.start_slot,
+            occupancy.end_slot - occupancy.start_slot,
+            f"disruption_{index}",
+        )
+        disruption_intervals_by_section[occupancy.section_id].append(interval)
+    for candidate_variables in variables:
+        for disruption_interval in disruption_intervals_by_section.get(
+            candidate_variables.candidate.section_id,
+            (),
+        ):
+            model.add_no_overlap(
+                [candidate_variables.interval, disruption_interval]
+            )
 
     for section_id in sorted(fixed_intervals_by_section):
         for fixed_interval in fixed_intervals_by_section[section_id]:

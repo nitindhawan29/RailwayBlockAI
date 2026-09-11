@@ -200,3 +200,13 @@ objective configuration, and the solver timeout. Successful responses use
 The current solver contract version is `cp-sat-v1`.
 The Node HTTP timeout is never shorter than the per-run solver budget plus
 `OPTIMIZER_HTTP_SAFETY_MARGIN_MS`.
+
+Stage 20 extends the same endpoint with `mode: "REPLAN"`, a required
+timezone-aware `effectiveAt`, authoritative `fixedBlocks`, and a strict
+`disruptions` object containing `unavailableResources` and
+`unavailableSectionIntervals`. Fixed blocks remain hard section and resource
+occupancies. Resource outages are subtracted from each matching resource's
+availability windows; delayed-train and disrupted-block Section intervals are
+hard exclusions for movable candidates. The default `mode: "NORMAL"`
+preserves Stage 16 behavior and the response remains the unchanged `cp-sat-v1`
+contract.

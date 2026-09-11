@@ -21,6 +21,10 @@ import {
   parsePlanRejection,
   parsePlanRemarks,
 } from "../utils/planWorkflowValidation.js";
+import {
+  getCurrentOperationalPlans,
+  getPlanReplanHistory,
+} from "../services/replanning/planLineageService.js";
 
 const workflowResponse = (plan) => ({
   planId: plan.planId,
@@ -129,6 +133,27 @@ export const getTrafficOverlay = async (req, res, next) => {
       parseTrafficOverlayQuery(req.query),
     );
     return res.status(200).json({ success: true, message: "Plan traffic overlay fetched successfully", data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getReplanHistory = async (req, res, next) => {
+  try {
+    const data = await getPlanReplanHistory(
+      req.user,
+      parsePlanningReadId(req.params.planId, "planId"),
+    );
+    return res.status(200).json({ success: true, message: "Plan replan history fetched successfully", data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getCurrentOperational = async (req, res, next) => {
+  try {
+    const data = await getCurrentOperationalPlans(req.user);
+    return res.status(200).json({ success: true, message: "Current operational Plans fetched successfully", data });
   } catch (error) {
     return next(error);
   }

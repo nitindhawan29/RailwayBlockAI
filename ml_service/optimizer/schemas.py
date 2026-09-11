@@ -63,6 +63,11 @@ class SolverStatus(str, Enum):
     UNKNOWN = "UNKNOWN"
 
 
+class OptimizationMode(str, Enum):
+    NORMAL = "NORMAL"
+    REPLAN = "REPLAN"
+
+
 class PlanningHorizon(ContractModel):
     start: AwareDatetime
     end: AwareDatetime
@@ -207,11 +212,72 @@ class FixedBlock(ContractModel):
         return self
 
 
+class UnavailableResource(ContractModel):
+    resource_id: NonEmptyString
+    unavailable_from: AwareDatetime
+    unavailable_to: AwareDatetime
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        _require_increasing_interval(
+            self.unavailable_from,
+            self.unavailable_to,
+            "unavailableFrom",
+            "unavailableTo",
+        )
+        return self
+
+
+class UnavailableSectionInterval(ContractModel):
+    section_id: NonEmptyString
+    unavailable_from: AwareDatetime
+    unavailable_to: AwareDatetime
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        _require_increasing_interval(
+            self.unavailable_from,
+            self.unavailable_to,
+            "unavailableFrom",
+            "unavailableTo",
+        )
+        return self
+
+
+class PlanningDisruptions(ContractModel):
+    unavailable_resources: list[UnavailableResource] = Field(default_factory=list)
+    unavailable_section_intervals: list[UnavailableSectionInterval] = Field(
+        default_factory=list
+    )
+
+    @model_validator(mode="after")
+    def validate_contract(self) -> Self:
+        _require_unique(
+            [item.resource_id for item in self.unavailable_resources],
+            "unavailable resourceIds",
+        )
+        _require_unique(
+            [
+                (
+                    item.section_id,
+                    item.unavailable_from,
+                    item.unavailable_to,
+                )
+                for item in self.unavailable_section_intervals
+            ],
+            "unavailable section intervals",
+        )
+        return self
+
+
 class PlanningRequest(ContractModel):
     run_id: NonEmptyString
     planning_horizon: PlanningHorizon
     strategy: PlanningStrategy
     max_solver_time_seconds: Annotated[float, Field(gt=0, le=3600)] = 40.0
+    mode: OptimizationMode = OptimizationMode.NORMAL
+    effective_at: AwareDatetime | None = None
+    disruptions: PlanningDisruptions = Field(default_factory=PlanningDisruptions)
     tasks: list[PlanningTask]
     candidate_windows: list[CandidateWindow] = Field(default_factory=list)
     use_candidate_windows: bool = False
@@ -229,6 +295,11 @@ class PlanningRequest(ContractModel):
         )
 
         horizon = self.planning_horizon
+        if self.mode is OptimizationMode.REPLAN:
+            if self.effective_at is None:
+                raise ValueError("effectiveAt is required in REPLAN mode")
+            if not horizon.start <= self.effective_at < horizon.end:
+                raise ValueError("effectiveAt must be inside the planning horizon")
         for task in self.tasks:
             if (
                 task.latest_finish <= horizon.start

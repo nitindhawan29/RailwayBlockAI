@@ -4,6 +4,8 @@ import { assertPlanGeographicScope } from "./planningReadAccessService.js";
 
 export const planLockInclude = {
   planningRun: true,
+  sourcePlan: { include: { planningRun: true } },
+  resultReplanningRun: true,
   blocks: {
     include: {
       section: { include: { fromStation: true, toStation: true } },
@@ -124,13 +126,20 @@ const validateInternalData = (plan, checks, conflicts) => {
 };
 
 const validateTasksAndResources = (plan, checks, conflicts) => {
+  const permittedTaskStatuses = plan.kind === "REPLAN"
+    ? new Set(["PLANNED", "VALIDATED"])
+    : new Set(["VALIDATED"]);
+  const unavailable = plan.kind === "REPLAN" &&
+    plan.resultReplanningRun?.triggerType === "RESOURCE_UNAVAILABLE"
+    ? plan.resultReplanningRun.triggerSnapshot
+    : null;
   for (const block of plan.blocks) {
     for (const item of block.tasks) {
       const task = item.maintenanceTask;
-      if (task.status === "PLANNED") {
+      if (task.status === "PLANNED" && plan.kind !== "REPLAN") {
         checks.tasksValid = false;
         addConflict(conflicts, { code: "TASK_ALREADY_PLANNED", taskId: task.taskId });
-      } else if (task.status !== "VALIDATED") {
+      } else if (!permittedTaskStatuses.has(task.status)) {
         checks.tasksValid = false;
         addConflict(conflicts, { code: "TASK_STATE_CONFLICT", taskId: task.taskId, status: task.status });
       }
@@ -145,6 +154,18 @@ const validateTasksAndResources = (plan, checks, conflicts) => {
         checks.resourcesAvailable = false;
         addConflict(conflicts, { code: "RESOURCE_AVAILABILITY_CONFLICT", resourceId: resource.resourceId, blockId: block.blockId });
       }
+      if (
+        unavailable?.resourceId === resource.resourceId &&
+        overlaps(
+          block.startTime,
+          block.endTime,
+          new Date(unavailable.unavailableFrom),
+          new Date(unavailable.unavailableTo),
+        )
+      ) {
+        checks.resourcesAvailable = false;
+        addConflict(conflicts, { code: "RESOURCE_DISRUPTION_CONFLICT", resourceId: resource.resourceId, blockId: block.blockId });
+      }
     }
   }
 };
@@ -156,9 +177,10 @@ const validateLockedConflicts = async (plan, checks, conflicts, client) => {
   const window = { start: new Date(Math.min(...starts)), end: new Date(Math.max(...ends)) };
   const sectionIds = [...new Set(plan.blocks.map((block) => block.sectionId))];
   const resourceIds = [...new Set(plan.blocks.flatMap((block) => block.resources.map((item) => item.resourceId)))];
+  const excludedPlanIds = [plan.id, ...(plan.kind === "REPLAN" && plan.sourcePlanId ? [plan.sourcePlanId] : [])];
   const lockedBlocks = await client.maintenanceBlock.findMany({
       where: {
-        planId: { not: plan.id },
+        planId: { notIn: excludedPlanIds },
         plan: { is: { status: "LOCKED" } },
         sectionId: { in: sectionIds },
         startTime: { lt: window.end },
@@ -172,7 +194,7 @@ const validateLockedConflicts = async (plan, checks, conflicts, client) => {
           resourceId: { in: resourceIds },
           block: {
             is: {
-              planId: { not: plan.id },
+              planId: { notIn: excludedPlanIds },
               plan: { is: { status: "LOCKED" } },
               startTime: { lt: window.end },
               endTime: { gt: window.start },
@@ -235,6 +257,18 @@ export const evaluatePlanLockReadiness = async (plan, { client = prisma } = {}) 
   if (plan.kind === "OPTIMIZED" && !["OPTIMAL", "FEASIBLE"].includes(plan.solverStatus)) {
     checks.planningRunLockable = false;
     addConflict(conflicts, { code: "PLAN_NOT_LOCKABLE", solverStatus: plan.solverStatus });
+  }
+  if (plan.kind === "REPLAN" && !["OPTIMAL", "FEASIBLE"].includes(plan.solverStatus)) {
+    checks.planningRunLockable = false;
+    addConflict(conflicts, { code: "PLAN_NOT_LOCKABLE", solverStatus: plan.solverStatus });
+  }
+  if (plan.kind === "REPLAN" && (
+    !plan.sourcePlan ||
+    plan.sourcePlan.status !== "LOCKED" ||
+    plan.sourcePlan.planningRun.operationalPlanId !== plan.sourcePlan.id
+  )) {
+    checks.planningRunLockable = false;
+    addConflict(conflicts, { code: "REPLAN_SOURCE_SUPERSEDED" });
   }
   if (!checks.operationalPlanAvailable) {
     addConflict(conflicts, { code: "OPERATIONAL_PLAN_ALREADY_EXISTS" });

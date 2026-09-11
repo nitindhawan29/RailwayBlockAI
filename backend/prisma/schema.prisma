@@ -186,6 +186,7 @@ enum PlanStatus {
   APPROVED
   REJECTED
   LOCKED
+  SUPERSEDED
 }
 
 enum PlanAuditAction {
@@ -194,6 +195,29 @@ enum PlanAuditAction {
   REJECTED
   LOCKED
   ALTERNATIVE_REJECTED
+  REPLAN_CREATED
+  SUPERSEDED
+}
+
+enum ReplanTriggerType {
+  TRAIN_DELAY
+  RESOURCE_UNAVAILABLE
+  EMERGENCY_MAINTENANCE
+  BLOCK_DISRUPTION
+  MANUAL
+}
+
+enum ReplanMode {
+  IMPACTED_ONLY
+  FULL_REMAINING_HORIZON
+}
+
+enum ReplanningStatus {
+  CREATED
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
 }
 
 enum OptimizationAttemptStatus {
@@ -226,6 +250,7 @@ model User {
   cancelledMaintenanceTasks MaintenanceTask[] @relation("CancelledMaintenanceTasks")
   planningRuns              PlanningRun[]
   planAuditEvents           PlanAuditEvent[]
+  replanningRuns            ReplanningRun[]
 }
 
 model Station {
@@ -636,35 +661,74 @@ model PlanningRun {
   operationalPlan      Plan?                 @relation("OperationalPlan", fields: [operationalPlanId], references: [id], onDelete: SetNull)
   plans                Plan[]                @relation("PlanningRunPlans")
   optimizationAttempts OptimizationAttempt[]
+  replanningRun        ReplanningRun?
 
   @@index([createdByUserId, createdAt])
   @@index([status])
 }
 
 model Plan {
-  id                  Int                   @id @default(autoincrement())
-  planId              String                @unique @default(cuid())
-  planningRunId       Int
-  planningRun         PlanningRun           @relation("PlanningRunPlans", fields: [planningRunId], references: [id], onDelete: Cascade)
-  kind                PlanKind
-  plannerEngine       PlannerEngine
-  status              PlanStatus            @default(DRAFT)
-  plannerVersion      String
-  solverStatus        String?
-  solverVersion       String?
-  objectiveValue      Float?
-  bestBound           Float?
-  relativeGap         Float?
-  solverWallTimeMs    Int?
-  generatedAt         DateTime              @default(now())
-  blocks              MaintenanceBlock[]
-  unscheduled         PlanUnscheduledTask[]
-  optimizationAttempt OptimizationAttempt?
-  operationalForRun   PlanningRun?          @relation("OperationalPlan")
-  auditEvents         PlanAuditEvent[]
-  kpiSnapshots        PlanKpiSnapshot[]
+  id                   Int                   @id @default(autoincrement())
+  planId               String                @unique @default(cuid())
+  planningRunId        Int
+  planningRun          PlanningRun           @relation("PlanningRunPlans", fields: [planningRunId], references: [id], onDelete: Cascade)
+  kind                 PlanKind
+  plannerEngine        PlannerEngine
+  status               PlanStatus            @default(DRAFT)
+  plannerVersion       String
+  solverStatus         String?
+  solverVersion        String?
+  objectiveValue       Float?
+  bestBound            Float?
+  relativeGap          Float?
+  solverWallTimeMs     Int?
+  generatedAt          DateTime              @default(now())
+  blocks               MaintenanceBlock[]
+  unscheduled          PlanUnscheduledTask[]
+  optimizationAttempt  OptimizationAttempt?
+  operationalForRun    PlanningRun?          @relation("OperationalPlan")
+  auditEvents          PlanAuditEvent[]
+  kpiSnapshots         PlanKpiSnapshot[]
+  sourcePlanId         Int?
+  sourcePlan           Plan?                 @relation("PlanLineage", fields: [sourcePlanId], references: [id], onDelete: Restrict)
+  replacementPlans     Plan[]                @relation("PlanLineage")
+  supersededAt         DateTime?
+  sourceReplanningRuns ReplanningRun[]       @relation("ReplanningSourcePlan")
+  resultReplanningRun  ReplanningRun?        @relation("ReplanningResultPlan")
 
   @@unique([planningRunId, kind])
+  @@index([sourcePlanId])
+  @@index([status, supersededAt])
+}
+
+model ReplanningRun {
+  id                 Int               @id @default(autoincrement())
+  replanId           String            @unique @default(cuid())
+  sourcePlanId       Int
+  sourcePlan         Plan              @relation("ReplanningSourcePlan", fields: [sourcePlanId], references: [id], onDelete: Restrict)
+  activeSourcePlanId Int?              @unique
+  planningRunId      Int               @unique
+  planningRun        PlanningRun       @relation(fields: [planningRunId], references: [id], onDelete: Restrict)
+  resultPlanId       Int?              @unique
+  resultPlan         Plan?             @relation("ReplanningResultPlan", fields: [resultPlanId], references: [id], onDelete: SetNull)
+  triggerType        ReplanTriggerType
+  mode               ReplanMode        @default(IMPACTED_ONLY)
+  effectiveAt        DateTime
+  reason             String?
+  triggerSnapshot    Json
+  impactSnapshot     Json?
+  status             ReplanningStatus  @default(CREATED)
+  createdByUserId    Int
+  createdBy          User              @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  startedAt          DateTime?
+  completedAt        DateTime?
+  errorCode          String?
+  errorMessage       String?
+  createdAt          DateTime          @default(now())
+
+  @@index([sourcePlanId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdByUserId, createdAt])
 }
 
 model PlanKpiSnapshot {

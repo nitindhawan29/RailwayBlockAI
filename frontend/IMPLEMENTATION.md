@@ -1,533 +1,731 @@
-# IMPLEMENTATION.md: Railway Block AI Frontend shadcn/ui Migration Plan
+# RailwayBlockAI: Comprehensive Technical Architecture & Implementation Guide
 
-> [!IMPORTANT]
-> **PLANNING-ONLY PHASE:** Do NOT modify any source code yet. This document serves as the complete, step-by-step blueprint for migrating non-login pages to `shadcn/ui` without altering the existing visual design, color tokens, layout geometry, or business logic.
-
----
-
-## 1. Implementation Objective
-
-### 1.1 Scope of Migration
-- **Target Components:** Non-login pages and layout elements:
-  - `src/components/layout/SideBarLayout.jsx`
-  - `src/pages/DashboardPage.jsx`
-  - `src/pages/EngineeringPage.jsx`
-  - `src/pages/STPage.jsx`
-  - `src/pages/TRDPage.jsx`
-- **Goal:** Replace raw HTML controls, custom CSS toggle switches, native dropdown selects, and un-standardized containers with official `shadcn/ui` components (`Select`, `Switch`, `Alert`, `Badge`, `Progress`, `Avatar`, `Tooltip`, `Card`, `Button`, `Input`).
-
-### 1.2 Explicit Exclusions
-- **Login Page Excluded:** The Login page is already implemented with `shadcn/ui` and will not be modified.
-  - `src/pages/LoginPage.jsx` — **UNTOUCHED**
-  - `src/components/auth/LoginForm.jsx` — **UNTOUCHED**
-  - `src/components/auth/DepartmentCard.jsx` — **UNTOUCHED**
-  - `src/components/auth/PasswordInput.jsx` — **UNTOUCHED**
-
-### 1.3 Strict Constraints & Guarantees
-- **Visual Design:** 100% preservation of colors, typography, background patterns (`.bg-railway-pattern`, `.bg-grid-pattern`), glassmorphic styling, and spacing.
-- **Functionality:** 100% preservation of React state, form submission handlers, custom step animations, and API integration with `src/services/api.js`.
-- **No Redesign:** This is a component refactoring and standardization task, NOT a website redesign.
+> [!NOTE]
+> **Authoritative Technical Document:** This document provides the complete, factual record of the **RailwayBlockAI** project architecture, actual codebase, folder hierarchy, and development progression. It accurately details the journey from initial Google Stitch AI design concepts through React + Vite frontend implementation, documents the temporary frontend-only demo authentication system, reconstructs the complete Git history, and outlines the planned backend, database, and AI optimization architecture.
 
 ---
 
-## 2. Current Architecture
+## 1. Executive Summary & Problem Domain
 
-```text
-App
-├── Login
-└── Application
-    └── SideBarLayout
-        ├── Dashboard
-        ├── Engineering
-        ├── S&T
-        └── TRD
+**RailwayBlockAI** is an intelligent corridor block planning and maintenance scheduling platform designed for Indian Railways operations (developed in the context of Smart India Hackathon - SIH).
+
+### The Railway Operational Problem
+Maintenance block planning across busy rail corridors requires coordinating three independent operational branches:
+1. **Civil & Track Engineering (ENG):** Heavy track machine operations (tamping, ballast cleaning, rail grinding), manual track renewals, and bridge inspections.
+2. **Traction Distribution (TRD):** 25kV AC Overhead Equipment (OHE) line maintenance, high-voltage isolation power blocks, and tower wagon movements.
+3. **Signal & Telecommunication (S&T):** Electronic interlocking maintenance, point machine overhauls, track circuit testing, and automatic signaling systems.
+
+In current manual operations, maintenance blocks are requested via disparate departmental memos and siloed tracking tools. This leads to:
+- Frequent scheduling collisions and conflicting corridor block requests.
+- Excessive train detention, severe punctuality losses, and corridor throughput drops.
+- Underutilized maintenance windows where crews or heavy machines sit idle due to uncoordinated power or signal cutoffs.
+
+### The RailwayBlockAI Solution
+RailwayBlockAI unifies departmental requests into a standardized, intelligent interface. The system captures structured maintenance requisitions, enforces department-specific operational prerequisites (e.g., power isolation blocks, tower wagons, machine blocks, interlocking disconnections), validates section boundaries, and provides an **Operations Intelligence Dashboard** for corridor-level availability scoring and conflict identification.
+
+---
+
+## 2. Development Workflow: From Concept to Implementation
+
+The project evolved through a deliberate, phased development workflow:
+
+```
+STAGE 1: Problem Definition & Data Formulation
+    │ (SIH Railway Maintenance Requirements & Synthetic Domain Datasets)
+    ▼
+STAGE 2: Google Stitch AI Visual Prototyping
+    │ (Layout foundation, color system, typography, glassmorphism)
+    ▼
+STAGE 3: React + Vite Frontend Implementation
+    │ (ChatGPT assisted conversion into responsive JSX component tree)
+    ▼
+STAGE 4: Componentization & UI Standardization
+    │ (shadcn/ui primitives, layout wrappers, shared domain components)
+    ▼
+STAGE 5: Departmental Maintenance Portals
+    │ (Engineering, TRD, and S&T requisition portals)
+    ▼
+STAGE 6: Temporary Frontend Demo Authentication
+    │ (Department cards, DEMO_ACCOUNTS, mismatch validation, direct routing)
+    ▼
+STAGE 7: Operations Intelligence Dashboard
+    │ (Corridor score, conflict badges, degradation monitors)
+    ▼
+STAGE 8: Planned Backend, Database & AI Integration
+      (Express.js API, Prisma ORM/PostgreSQL, Google OR-Tools CP-SAT)
 ```
 
-### 2.1 Component Interaction & Data Flow
-1. **Routing (`src/App.jsx`):** `react-router-dom` manages routes (`/` for `LoginPage`, `/dashboard` for `DashboardPage`, `/engineering` for `EngineeringPage`, `/st` for `STPage`, `/trd` for `TRDPage`).
-2. **Layout Shell (`SideBarLayout.jsx`):** Wraps all application routes. Holds sidebar collapse state (`isSidebarOpen`), brand navigation links, and the top navbar (search, notifications, avatar).
-3. **Department Pages (`EngineeringPage`, `STPage`, `TRDPage`):** Manage local form state (`formData`), validation, submission animations (`isSubmitting`, `currentStep`), and dispatch payload requests to `src/services/api.js`.
-4. **Dashboard Page (`DashboardPage`):** Displays telemetry KPIs, AI Planner recommendations, and corridor availability scores.
-5. **API Layer (`src/services/api.js`):** Axios instance configured with base URL and JWT Bearer authorization interceptors.
+---
+
+### Stage 1 — Data & Project Concept (SIH Domain Requirements)
+- **Domain Framing:** Framed around Indian Railways section maintenance procedures, block grant protocols, and multi-departmental dependencies.
+- **Synthetic Data Generation (Branch: `origin/data`):** Prior to real railway production data access, Jupyter notebooks (`datagenrate.ipynb`, `datatest.ipynb`) were created to generate realistic synthetic CSV datasets representing stations, sections, trains, resources, historical blocks, TDMS (Traction Distribution Management System), TMS (Track Management System), and SMMS (Signal Maintenance Management System).
+
+### Stage 2 — Stitch AI (Visual Foundation & Design System)
+- **Tool Used:** **Google Stitch AI** was utilized for initial UI/visual design and layout prototyping.
+- **What Stitch AI Provided:**
+  - Distinctive warm railway color harmony: Deep Brown (`#3B1F16`), Railway Brown (`#6B3418`), Safety Orange (`#F97316`), Deep Orange (`#EA580C`), Golden Yellow (`#F4B942`), and Warm Cream (`#FFF8EE`).
+  - Dark utility tokens (`primary-container: #4d2626`, `secondary-container: #fc820c`).
+  - Glassmorphic panels (`.railway-glass`) with ambient and elevated shadow profiles (`.shadow-ambient`, `.shadow-elevated`).
+  - Custom railway background SVG grid patterns (`.bg-railway-pattern`, `.bg-grid-pattern`).
+  - Typography pairings: `Plus Jakarta Sans` for brand headers, `Inter` for interfaces, and `JetBrains Mono` for telemetry codes.
+- **Important Distinction:** Stitch AI acted strictly as a **design/prototyping foundation**. It produced design aesthetics, CSS patterns, and static layout inspirations—not a functioning, stateful software application.
+
+### Stage 3 — React + Vite Implementation (ChatGPT Assisted)
+- **Tooling:** React 18, Vite 5, Tailwind CSS 3, React Router v7.
+- **AI Assisted Engineering:** **ChatGPT** was used collaboratively to translate Stitch visual outputs into modular, responsive React JSX components, setting up state machines, controlled form bindings, and client-side routing.
+- **Initial Delivery:** Established the first working Single Page Application (SPA) with `LoginPage.jsx`, `EngineeringPage.jsx`, `TRDPage.jsx`, and `STPage.jsx`.
+
+### Stage 4 — Componentization & UI Standardization
+- **Commit `74ec995`:** Refactored raw HTML controls and custom CSS toggles into a strict 4-tier architectural hierarchy:
+  1. `src/components/ui/`: Radix-based shadcn primitives (`Button`, `Input`, `Select`, `Switch`, `Badge`, `Alert`, `Avatar`, `Card`, `Progress`, `Tooltip`, `Textarea`).
+  2. `src/components/auth/`: Isolated authentication modules (`DepartmentCard`, `PasswordInput`, `LoginForm`).
+  3. `src/components/layout/`: Global layout shell (`SideBarLayout`, `Sidebar`, `Header`).
+  4. `src/components/shared/`: Reusable domain components (`SeveritySelector`, `MaintenanceSummary`, `ProcessingPipeline`, `WorkflowStepper`).
+
+### Stage 5 — Departmental Maintenance Portals
+- Dedicated, domain-specific requisition screens configured for the operational requirements of each railway branch:
+  - **Civil & Track Engineering (`/engineering`):** Track tamping, deep screening, ballast cleaning, rail grinding, defect severity selection, machine requirement switches, and animated 5-step validation steppers.
+  - **Traction Distribution (`/trd`):** OHE adjustments, insulator replacements, contact wire splicing, power isolation block requisitions, and tower wagon requirements.
+  - **Signal & Telecommunication (`/st`):** Point machines, track circuits, level crossing inspections, and interlocking disconnection toggles.
+
+### Stage 6 — Temporary Frontend Demo Authentication
+- Implemented specifically for UI demonstration, stakeholder walkthroughs, and hackathon judging without backend dependencies.
+- Created `DEMO_ACCOUNTS` supporting Engineering, TRD, and S&T demo accounts.
+- Enforced strict department-card-to-credential matching to demonstrate role-based access control entirely in the frontend.
+
+### Stage 7 — Operations Intelligence Dashboard
+- Added `DashboardPage.jsx` (`/dashboard`).
+- Visualizes macro network health:
+  - 4 KPI telemetry cards (High Priority Tasks, Assets at Risk, Resource Availability, Average Block Window).
+  - Corridor Availability Score gauge (`52.7 SCORE` for NDLS $\rightarrow$ NZM route).
+  - AI Integrated Railway Planner with conflict badges (`STATUS: INFEASIBLE`, `TDMS_08539`).
+  - Asset degradation indicators and predictive AI maintenance recommendations.
+
+### Stage 8 — Planned Backend, Database & AI Integration
+- Branch `origin/backend` hosts the Express.js and Prisma 7 foundation.
+- Target architecture connects the frontend API client (`src/services/api.js`) to live Node.js microservices, a PostgreSQL database, and a Google OR-Tools CP-SAT optimization backend.
 
 ---
 
-## 3. Target Architecture
+## 3. Current Repository & Folder Architecture
 
-The target directory structure organizes UI primitives, auth components, layout wrappers, and shared domain components:
+### Repository-Level Directory Tree
 
 ```text
-src/
-├── components/
-│   ├── ui/                         # shadcn/ui primitives
-│   │   ├── alert.jsx               # Alert banner component
-│   │   ├── avatar.jsx              # Avatar primitive
-│   │   ├── badge.jsx               # Status badge primitive
-│   │   ├── button.jsx              # Existing shadcn button
-│   │   ├── card.jsx                # Existing shadcn card
-│   │   ├── checkbox.jsx            # Existing shadcn checkbox
-│   │   ├── collapsible.jsx         # Collapsible primitive for sidebar
-│   │   ├── dialog.jsx              # Dialog primitive for modals
-│   │   ├── input.jsx               # Existing shadcn input
-│   │   ├── label.jsx               # Existing shadcn label
-│   │   ├── progress.jsx            # Progress bar primitive
-│   │   ├── select.jsx              # Dropdown select primitive
-│   │   ├── separator.jsx           # Existing shadcn separator
-│   │   ├── sheet.jsx               # Sheet primitive for mobile drawer
-│   │   ├── switch.jsx              # Toggle switch primitive
-│   │   ├── textarea.jsx            # Textarea primitive
-│   │   └── tooltip.jsx             # Tooltip primitive
-│   │
-│   ├── auth/                       # [UNTOUCHED] Login & Auth components
-│   │   ├── DepartmentCard.jsx
-│   │   ├── LoginForm.jsx
-│   │   └── PasswordInput.jsx
-│   │
-│   ├── layout/                     # Application shell layout
-│   │   ├── SideBarLayout.jsx       # Refactored layout shell
-│   │   ├── Header.jsx              # [NEW] Extracted top navbar
-│   │   └── Sidebar.jsx             # [NEW] Extracted navigation sidebar
-│   │
-│   └── shared/                     # [NEW] Extracted domain components
-│       ├── MaintenanceSummary.jsx  # Shared summary side card
-│       ├── ProcessingPipeline.jsx  # Shared AI flow widget
-│       └── WorkflowStepper.jsx     # Shared 5-step animated timeline
+RailwayBlockAI/ (Repository Root)
+├── .git/                           # Git repository metadata and branch refs
+├── IMPLEMENTATION.md               # [THIS FILE] Authoritative System Architecture & Guide
+├── README.md                       # Project introduction
 │
-├── pages/
-│   ├── DashboardPage.jsx           # Refactored dashboard
-│   ├── EngineeringPage.jsx         # Refactored engineering portal
-│   ├── STPage.jsx                  # Refactored S&T portal
-│   ├── TRDPage.jsx                 # Refactored TRD portal
-│   └── LoginPage.jsx               # [UNTOUCHED] Login page
+└── frontend/                       # React 18 + Vite Frontend Application
+    ├── dist/                       # Vite production build distribution output
+    ├── node_modules/               # Installed npm packages
+    ├── public/                     # Static browser assets
+    │
+    ├── src/                        # Frontend Source Code
+    │   ├── components/             # Reusable UI & Domain Components
+    │   │   ├── auth/               # Authentication & login components
+    │   │   │   ├── DepartmentCard.jsx   # Selectable department card with active styles
+    │   │   │   ├── LoginForm.jsx        # Login form with demo authentication & validation
+    │   │   │   └── PasswordInput.jsx    # Password input with show/hide toggle
+    │   │   │
+    │   │   ├── layout/             # Application shell layout
+    │   │   │   ├── Header.jsx           # Top navigation bar (search, alerts, avatar)
+    │   │   │   ├── Sidebar.jsx          # Brand navigation sidebar
+    │   │   │   └── SideBarLayout.jsx    # Layout shell container wrapper
+    │   │   │
+    │   │   ├── shared/             # Reusable domain-specific components
+    │   │   │   ├── MaintenanceSummary.jsx  # Dynamic requisition preview side card
+    │   │   │   ├── ProcessingPipeline.jsx  # Vertical AI flow timeline widget
+    │   │   │   ├── SeveritySelector.jsx    # Defect severity button selector group
+    │   │   │   └── WorkflowStepper.jsx     # 5-step animated process stepper
+    │   │   │
+    │   │   └── ui/                 # shadcn/ui generic primitives
+    │   │       ├── alert.jsx            # Alert feedback banners
+    │   │       ├── avatar.jsx           # User profile avatar & initials fallback
+    │   │       ├── badge.jsx            # Status badges & pill tags
+    │   │       ├── button.jsx           # CVA button component
+    │   │       ├── card.jsx             # Card container primitives
+    │   │       ├── checkbox.jsx         # Radix-based checkbox
+    │   │       ├── input.jsx            # Styled text input
+    │   │       ├── label.jsx            # Accessible form label
+    │   │       ├── progress.jsx         # Progress bar indicator
+    │   │       ├── select.jsx           # Dropdown selection menu
+    │   │       ├── separator.jsx        # Visual horizontal/vertical rule
+    │   │       ├── switch.jsx           # Radix-based toggle switch
+    │   │       ├── textarea.jsx         # Multiline text input
+    │   │       └── tooltip.jsx          # Accessible hover tooltip
+    │   │
+    │   ├── data/                   # Client-side mock data & credentials
+    │   │   ├── credentials.js      # DEMO_ACCOUNTS store for temporary login
+    │   │   └── departments.js      # Department metadata, IDs, codes, and routes
+    │   │
+    │   ├── lib/                    # Shared helper libraries
+    │   │   └── utils.js            # Tailwind clsx + twMerge utility (`cn`)
+    │   │
+    │   ├── pages/                  # Page-level view components
+    │   │   ├── DashboardPage.jsx   # Operations Intelligence Dashboard
+    │   │   ├── EngineeringPage.jsx # Civil & Track Engineering requisition portal
+    │   │   ├── LoginPage.jsx       # Split-screen login view
+    │   │   ├── STPage.jsx          # Signal & Telecommunication portal
+    │   │   └── TRDPage.jsx         # Traction Distribution portal
+    │   │
+    │   ├── services/               # API service integration layer
+    │   │   └── api.js              # Axios instance (stubbed for future backend)
+    │   │
+    │   ├── App.jsx                 # Top-level React Router routes
+    │   ├── index.css               # Tailwind directives, CSS patterns, scrollbars
+    │   └── main.jsx                # React DOM entry point
+    │
+    ├── components.json             # shadcn/ui configuration metadata
+    ├── index.html                  # Single Page Application HTML root
+    ├── package.json                # Project dependencies & npm scripts
+    ├── package-lock.json           # Locked dependency tree
+    ├── postcss.config.js           # PostCSS configuration for Tailwind
+    ├── tailwind.config.js          # Tailwind theme tokens & Stitch AI colors
+    └── vite.config.js              # Vite configuration with `@` alias
 ```
 
-### File Status Categorization
-- **Existing (Unchanged):** `LoginPage.jsx`, `LoginForm.jsx`, `DepartmentCard.jsx`, `PasswordInput.jsx`, `departments.js`, `api.js`, `utils.js`.
-- **Existing (To Be Refactored):** `SideBarLayout.jsx`, `DashboardPage.jsx`, `EngineeringPage.jsx`, `STPage.jsx`, `TRDPage.jsx`.
-- **New (shadcn Primitives):** `select.jsx`, `switch.jsx`, `alert.jsx`, `badge.jsx`, `progress.jsx`, `avatar.jsx`, `tooltip.jsx`, `dialog.jsx`, `collapsible.jsx`, `sheet.jsx`, `textarea.jsx`.
-- **New (Extracted Shared Components):** `Header.jsx`, `Sidebar.jsx`, `MaintenanceSummary.jsx`, `ProcessingPipeline.jsx`, `WorkflowStepper.jsx`.
+### Complete Git Remote Branch Topology
 
-> *Note: These files are not created during this planning phase.*
-
----
-
-## 4. shadcn Component Installation Plan
-
-The following CLI command will be executed during Phase 2 of implementation:
-
-```bash
-npx shadcn@latest add select switch alert badge progress avatar tooltip dialog collapsible sheet textarea
+```text
+origin/
+├── main          # Initial repository skeleton
+├── frontend      # [ACTIVE CHECKOUT] Complete React + Vite UI application
+├── backend       # Express.js + Prisma 7 ORM server foundation
+├── data          # Synthetic railway datasets (CSV) and generation notebooks
+└── AI            # Preliminary AI exploratory notebook (test.ipynb)
 ```
 
-### Component Justification & Usage Matrix
+### Key Directory Responsibilities
 
-| shadcn Component | Dependency / Package | Required For | Replaces Existing UI |
-| :--- | :--- | :--- | :--- |
-| **`Select`** | `@radix-ui/react-select` | Asset & Work Type dropdowns in Engineering, S&T, TRD | Native HTML `<select>` elements |
-| **`Switch`** | `@radix-ui/react-switch` | Machine Req., Disconnection, Power Block, Tower Wagon toggles | Custom CSS `.toggle-checkbox` inputs |
-| **`Alert`** | Radix / Custom SVG | Status feedback banners (`statusMsg`) | Inline success/error `div` banners |
-| **`Badge`** | CVA / Tailwind | Status tags (`STATUS: INFEASIBLE`), Asset IDs, Impact levels | Inline custom `span` pill badges |
-| **`Progress`** | `@radix-ui/react-progress` | Stepper connection bar & resource load indicators | Inline custom CSS width bars |
-| **`Avatar`** | `@radix-ui/react-avatar` | Header user avatar with initials fallback | Raw `<img>` tag with UI-Avatars URL |
-| **`Tooltip`** | `@radix-ui/react-tooltip` | Quick action icons & icon-only buttons | Native title attributes |
-| **`Textarea`** | Native / shadcn Input extension | Remarks and special instructions fields | Raw HTML `<textarea>` elements |
-| **`Collapsible`** | `@radix-ui/react-collapsible` | Desktop sidebar collapse animation wrapper | Raw CSS width toggle transition |
-| **`Sheet`** | `vaul` / Radix Dialog | Responsive mobile navigation sidebar drawer | Mobile responsive flex drawer |
+| Directory / File | Core Responsibility |
+| :--- | :--- |
+| `frontend/src/App.jsx` | Declares all client-side routes (`/`, `/dashboard`, `/engineering`, `/trd`, `/st`) using `react-router-dom`. |
+| `frontend/src/components/auth/` | Encapsulates login forms, credential fields, and department selection cards. Completely decoupled from app layout. |
+| `frontend/src/components/layout/` | Manages the application frame: collapsible navigation sidebar, top header bar, and main container wrappers. |
+| `frontend/src/components/shared/` | Holds reusable railway domain widgets (steppers, pipelines, severity selectors, requisition summaries) shared across department views. |
+| `frontend/src/components/ui/` | Encapsulates domain-agnostic shadcn/ui primitives built on Radix UI and Tailwind CVA. |
+| `frontend/src/data/credentials.js` | Exports `DEMO_ACCOUNTS` supporting temporary demo authentication. |
+| `frontend/src/data/departments.js` | Static registry of departments (`engineering`, `st`, `trd`), their color ramps, icons, and metadata. |
+| `frontend/src/services/api.js` | Configures the Axios client (`http://localhost:5000/api/v1`) with JWT request interceptors for future backend integration. |
 
 ---
 
-## 5. Component-by-Component Migration Plan
+## 4. Detailed Frontend Architecture & Data Flow
 
-| Existing Component/UI | Current Implementation | Target shadcn Component | Target File | Difficulty | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Submit Buttons** | Raw HTML `<button>` | `shadcn Button` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Retain orange/warm brown gradient styling via `className`. |
-| **Severity Selector** | Raw HTML buttons & radio inputs | `shadcn Button` / `ToggleGroup` | `EngineeringPage`, `STPage`, `TRDPage` | 🟡 Medium | Preserve color states: Critical (Red), High/Urgent (Orange), Low/Med (Stone). |
-| **Text/Date/Time Inputs** | Raw HTML `<input>` | `shadcn Input` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Retain font-mono date/time pickers and focus glow. |
-| **Work Type / Asset Dropdowns** | Raw HTML `<select>` | `shadcn Select` | `EngineeringPage`, `STPage`, `TRDPage` | 🟡 Medium | Map `onValueChange` to form state update handlers. |
-| **Toggle Switches** | Custom CSS `.toggle-checkbox` | `shadcn Switch` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Map `onCheckedChange` to boolean state fields. |
-| **Form Container Cards** | Raw `<div className="bg-surface-container-lowest...">` | `shadcn Card` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Maintain ambient shadow and orange top border accent bar. |
-| **Status Banners** | Raw `<div className="p-4 bg-emerald-100...">` | `shadcn Alert` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Use `variant="default"` or `variant="destructive"`. |
-| **KPI & Asset Badges** | Raw `<span className="px-3 py-1...">` | `shadcn Badge` | All non-login pages | 🟢 Easy | Preserve font-mono tags (`TDMS_08539`, `NDLS`, `NZM`). |
-| **User Profile Avatar** | Raw `<img>` tag | `shadcn Avatar` | `SideBarLayout` / `Header` | 🟢 Easy | Include fallback initials `AD` for Admin. |
-| **Global Search Input** | Raw `<input type="text">` | `shadcn Input` | `SideBarLayout` / `Header` | 🟢 Easy | Wrap with Lucide `Search` icon. |
-| **Notification Toggle** | Raw `<button>` with dot | `shadcn Button` + `Badge` | `SideBarLayout` / `Header` | 🟢 Easy | Ghost button variant with absolute error dot. |
-| **Collapsible Sidebar** | Custom flex container with CSS transitions | `shadcn Collapsible` / `Sheet` | `SideBarLayout` / `Sidebar` | 🔴 Hard | Preserve exact `#3A160A` background color and active link highlights. |
-| **Corridor Circular Score** | Custom CSS SVG circle | *Custom Component in shadcn Card* | `DashboardPage` | 🟡 Medium | Keep SVG circular calculation custom; place inside `shadcn Card`. |
-| **5-Step Workflow Stepper** | Custom step array + timeout animation | `WorkflowStepper` using `Progress` | `EngineeringPage` | 🟡 Medium | Preserve step state machine logic (`currentStep`); replace nodes with shadcn primitives. |
-| **AI System Processing Flow** | Custom vertical flexbox chain | `ProcessingPipeline` using `Badge` | `STPage`, `TRDPage` | 🟡 Medium | Preserve dark container styling (`#4d2626`) and vertical node connectors. |
-| **Request Summary Card** | Custom flex panel | `MaintenanceSummary` using `Card` | `EngineeringPage`, `STPage`, `TRDPage` | 🟢 Easy | Render key-value telemetry pairs cleanly inside `Card`. |
+### Technology Stack
+- **Framework:** React 18.3.1 (Functional components, React Hooks).
+- **Build Tool:** Vite 5.4.21 (Fast HMR, ES modules, optimized Rollup production bundling).
+- **Routing:** React Router v7 (`react-router-dom` 7.18.3).
+- **Styling:** Tailwind CSS 3.4.19 with Autoprefixer and PostCSS.
+- **UI Primitives:** shadcn/ui patterns built on `@radix-ui` primitives (`@radix-ui/react-checkbox`, `label`, `separator`, `slot`).
+- **Icons:** Lucide React (`lucide-react` 0.460.0).
+- **HTTP Client:** Axios 1.20.0 (configured for future backend communication).
 
----
+### Color Tokens & Stitch AI Theme System
 
-## 6. SideBarLayout Implementation Plan
+The design system merges Indian Railways operational heritage with modern enterprise command-center visual hierarchy. All tokens are configured in `frontend/tailwind.config.js`:
 
-### 6.1 Sidebar Component (`src/components/layout/Sidebar.jsx`)
-- **Current Behavior:** `<nav>` element with conditional class `w-[280px] translate-x-0` vs `w-0 -translate-x-full`.
-- **Target Implementation:**
-  - Reconstruct desktop container using `shadcn/ui` `Collapsible` or styled flex container.
-  - Implement mobile navigation drawer using `shadcn/ui` `Sheet`.
-  - Replace nav links with a reusable item component styled with `shadcn Button` ghost variants.
-  - **State Preservation:** Retain `isDashboard = location.pathname === "/dashboard"` active route styling (`border-l-4 border-secondary bg-primary/10 text-secondary font-bold`).
-  - **Animations:** Maintain smooth 300ms transition duration.
+```text
+/* Primary Railway Heritage Tokens */
+#3B1F16  ── railway-deepBrown      (Headers, primary branding)
+#6B3418  ── railway-brown          (Borders, secondary accents, scrollbars)
+#F97316  ── railway-orange         (Primary call-to-action buttons, glow)
+#EA580C  ── railway-deepOrange     (Hover states, active selection borders)
+#F4B942  ── railway-goldenYellow   (Accent pills, warning tags, highlights)
+#FFF8EE  ── railway-warmCream      (Main application page backgrounds)
+#2B211E  ── railway-mainText       (High-contrast body typography)
 
-### 6.2 Header Component (`src/components/layout/Header.jsx`)
-- **Sidebar Toggle:** `shadcn Button` (variant `ghost`, size `icon`) toggling `isSidebarOpen`. Icons: Lucide `PanelLeftOpen` / `PanelLeftClose` or Material `menu_open`/`menu`.
-- **Department Title:** `<h2 className="text-[24px] font-extrabold text-secondary tracking-tight uppercase">` displaying dynamic `departmentName` prop.
-- **Global Search:** `shadcn Input` with left-aligned Lucide `Search` icon.
-- **Notifications:** `shadcn Button` (variant `ghost`, size `icon`) with absolute red indicator dot.
-- **User Profile:** `shadcn Avatar` (`AvatarImage` + `AvatarFallback`).
+/* Stitch AI Command Center Tokens */
+#341212  ── primary                (Dark container background)
+#4d2626  ── primary-container      (Sidebar background, dark step cards)
+#964900  ── secondary              (Brand icon accents, active indicators)
+#fc820c  ── secondary-container    (Accent badges, active states)
+#fbf9f8  ── surface / background   (Light surface areas)
+#f0eded  ── surface-container      (Card backgrounds)
+#3A160A  ── sidebar-bg             (Navigation rail background)
 
-> **Visual Preservation Guarantee:** No changes to background color (`bg-surface`), borders (`border-b border-outline-variant`), height (`h-16`), or sticky positioning.
+/* Semantic Telemetry Tokens */
+#D94832  ── critical               (Assets at risk, high severity defects)
+#5C8A56  ── success                (Operational health, resource availability)
+#ba1a1a  ── error                  (Validation alerts, failed operations)
+```
 
----
+### Component Hierarchy
 
-## 7. DashboardPage Implementation Plan
+```text
+App.jsx (Router)
+│
+├── LoginPage.jsx (Route: "/")
+│   └── LoginForm.jsx
+│       ├── PasswordInput.jsx
+│       ├── DepartmentCard.jsx (×3: Engineering, S&T, TRD)
+│       └── UI Primitives (Button, Input, Checkbox, Label, Separator)
+│
+└── SideBarLayout.jsx (Route Wrapper for "/dashboard", "/engineering", "/st", "/trd")
+    ├── Header.jsx (Sidebar toggle, Department title, Global search, Alerts, Avatar)
+    ├── Sidebar.jsx (Brand header, Navigation links: Dashboard, Maintenance, Tasks, AI Insights)
+    │
+    └── Page Views:
+        ├── DashboardPage.jsx ("/dashboard")
+        │   ├── KPI Cards Grid (High Priority, At Risk, Availability, Block Duration)
+        │   ├── AI Integrated Railway Planner (Conflict detection, Infeasible badges)
+        │   └── Corridor Circular Availability Gauge (NDLS → NZM Route)
+        │
+        ├── EngineeringPage.jsx ("/engineering")
+        │   ├── Bento Form Grid (Asset Select, Section, Work Type, Defect Severity)
+        │   ├── SeveritySelector.jsx
+        │   ├── WorkflowStepper.jsx (5-Step animated state machine)
+        │   └── MaintenanceSummary.jsx
+        │
+        ├── TRDPage.jsx ("/trd")
+        │   ├── Bento Form Grid (OHE assets, Power Block switch, Tower Wagon switch)
+        │   ├── SeveritySelector.jsx
+        │   ├── ProcessingPipeline.jsx (Vertical TDMS processing flow)
+        │   └── MaintenanceSummary.jsx
+        │
+        └── STPage.jsx ("/st")
+            ├── Bento Form Grid (Interlocking, Signals, Disconnection switch)
+            ├── SeveritySelector.jsx
+            ├── ProcessingPipeline.jsx (Vertical SMMS processing flow)
+            └── MaintenanceSummary.jsx
+```
 
-### 7.1 Page Header
-- Page Title: `Operations Intelligence Dashboard` (`text-text-primary text-3xl font-bold`).
-- Subtitle: `Real-time telemetry and AI planning insights.`.
-- Sync Indicator: Font-mono timestamp (`Last sync: Just now`).
+### Frontend State Management & Data Flow
 
-### 7.2 KPI Cards Grid (4 Columns)
-- Convert containers to `shadcn Card` primitives.
-- Preserve left border accent colors:
-  - High Priority Tasks: `border-l-4 border-l-primary`
-  - Assets at Risk: `border-l-4 border-l-critical`
-  - Resource Availability: `border-l-4 border-l-success`
-  - Avg Block Status: `border-l-4 border-l-secondary`
-
-### 7.3 AI Integrated Railway Planner
-- Outer container: `shadcn Card` with `CardHeader` and `CardContent`.
-- Status Indicator: `shadcn Badge` (`variant="destructive"`, text `STATUS: INFEASIBLE`).
-- Conflict Tasks: Render task tags (`TDMS_08539`, `TDMS_08542`) using `shadcn Badge`.
-- Action Button: `shadcn Button` (outline variant) for "View Scheduling Conflicts".
-
-### 7.4 Corridor Availability Score
-- **Explicit Instruction:** The custom circular score gauge (`52.7 SCORE`) remains a **custom SVG/CSS component**. It will be wrapped inside a `shadcn Card` container without altering its circular display logic.
-
----
-
-## 8. EngineeringPage Implementation Plan
-
-### 8.1 Form Controls Migration
-- **Asset ID Select:** `shadcn Select` (`TRK-1049-A`, `SWT-992-B`, `BRG-400-X`). On change, update `assetId` state and auto-populate `sectionId` using `sectionMap`.
-- **Section ID Input:** Read-only `shadcn Input` displaying auto-filled section ID.
-- **Work Type Select:** `shadcn Select` (`Track Tamping`, `Track Renewal`, `Ballast Cleaning`, `Rail Grinding`, `Switch Inspection`).
-- **Defect Severity Selector:** Segmented `shadcn Button` group updating `defectSeverity` (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
-- **Timings (Due Date, Earliest Start, Latest Finish):** Font-mono `shadcn Input` controls (`type="date"`, `type="time"`).
-- **Logistics (Duration, Crew Size):** Numeric `shadcn Input` controls.
-- **Machine Required Toggle:** `shadcn Switch` mapped to boolean state `machineReq`.
-- **Remarks:** `shadcn Textarea` for safety notes.
-- **Status Alert:** `shadcn Alert` rendering submission status messages.
-- **Submit Button:** `shadcn Button` displaying processing spinner icon when `isSubmitting` is true.
-
-### 8.2 Summary Card & Map Preview Widget
-- Summary panel: Wrapped in `shadcn Card` displaying live form state preview.
-- Geolocation Map Snippet: Preserved as custom image overlay box with `sectionId` badge.
-
-### 8.3 Five-Step Workflow Stepper
-> **Explicit Instruction:** "Preserve the existing workflow state and animation logic. Only migrate its surrounding UI primitives."
-- Keep `currentStep` (1 to 5) state machine and `setTimeout` animation logic.
-- Replace connecting line with `shadcn Progress` or styled bar.
-- Replace step indicators with `shadcn Badge` / step icon nodes.
+1. **Local Form State:** Each department page manages its local form state via `useState` (`formData`).
+2. **Dynamic Section Auto-Population:** In `EngineeringPage.jsx`, selecting an `assetId` (e.g., `TRK-1049-A`) automatically looks up and populates the matching `sectionId` (`SEC-ALPHA-NW`) via an internal mapping table.
+3. **Simulated Workflow Step Progress:** Submitting a maintenance task triggers an animated progress state machine (`currentStep` progressing from Step 1 to Step 5 via `setTimeout`) providing realistic user feedback.
+4. **API Integration Readiness:** While running in demo mode, form submission handlers are already structured with complete JSON payload assemblers and dispatch calls to `submitMaintenanceTask(payload)` in `src/services/api.js`. If the backend is unreachable, the catch block renders a non-blocking notification: `"Failed to submit task. Ensure backend is running."`
 
 ---
 
-## 9. STPage Implementation Plan
+## 5. Login Architecture & Temporary Demo Authentication
 
-### 9.1 Form Controls Migration
-- **Asset ID & Section ID:** `shadcn Input` text controls.
-- **Work Type:** `shadcn Select` (`Signal Maintenance`, `Point Machine Maintenance`, `Track Circuit Repair`, `Level Crossing Inspection`).
-- **Defect Severity:** Radio/button group using `shadcn Button` primitives (`CRITICAL`, `HIGH`, `MEDIUM`).
-- **Timing & Logistics:** `shadcn Input` controls (`type="datetime-local"`, `type="number"`).
-- **Disconnection Required Toggle:** `shadcn Switch` mapped to boolean state `disconnectionRequired`.
-- **Remarks:** `shadcn Textarea`.
-- **Status Alert:** `shadcn Alert` component.
-- **Submit Button:** `shadcn Button` displaying loading state.
+The application currently uses a **frontend-only temporary demo authentication mechanism** designed specifically for demonstrations, peer review, and UI testing.
 
-### 9.2 Request Summary & System Flow
-- **Request Summary Card:** `shadcn Card` displaying live asset, type, severity, and disconnection requirement status.
-- **AI Processing Pipeline:** Dark theme (`bg-primary-container`) card with vertical node connector lines displaying `Step 1: SMMS DATA SUBMITTED`, `Step 2: BACKEND VALIDATION`, `Step 3: AI FAILURE RISK`.
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       USER ACTIONS                          │
+│  1. Enters Employee ID / Email                              │
+│  2. Enters Password                                         │
+│  3. Clicks Department Card (Engineering, TRD, or S&T)        │
+│  4. Clicks "SIGN IN" Button                                 │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+                               ▼
+┌─────────────────────────────────────────────────────────────┐
+│                 FORM VALIDATION (Client-Side)               │
+│  • Is email empty?       ──> "Employee ID/Email is required" │
+│  • Is password empty?    ──> "Password is required"         │
+│  • Is department chosen? ──> "Please select a department"   │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ (Valid)
+                               ▼
+┌─────────────────────────────────────────────────────────────┐
+│               CREDENTIAL CHECK (DEMO_ACCOUNTS)              │
+│  DEMO_ACCOUNTS.find(account =>                              │
+│    account.email.toLowerCase() === enteredEmail &&          │
+│    account.password === enteredPassword                     │
+│  )                                                          │
+└──────────────┬──────────────────────────────┬───────────────┘
+               │ (No match)                   │ (Account Found)
+               ▼                              ▼
+┌──────────────────────────────┐ ┌─────────────────────────────┐
+│      INVALID CREDENTIALS     │ │     DEPARTMENT VALIDATION   │
+│  Show Alert Toast:           │ │  Does selectedDepartment.id │
+│  "Invalid email or password" │ │  === account.departmentId?  │
+└──────────────────────────────┘ └──────────┬──────────────┬───┘
+                                            │              │
+                           (Mismatch: No)   │              │ (Match: Yes)
+                                            ▼              ▼
+┌─────────────────────────────────────────────┐ ┌─────────────────────────────┐
+│         DEPARTMENT MISMATCH REJECTED        │ │       LOGIN SUCCESSFUL      │
+│  Show Alert Toast:                          │ │  Navigate to account.path:  │
+│  "Selected department does not match        │ │  • Engineering ──> /engineering│
+│   your account."                            │ │  • TRD         ──> /trd     │
+│  (Navigation Blocked)                       │ │  • S&T         ──> /st      │
+└─────────────────────────────┘ └─────────────────────────────┘
+```
 
----
+### Temporary Demo Credential Store
 
-## 10. TRDPage Implementation Plan
+Configured in `frontend/src/data/credentials.js`:
 
-### 10.1 Form Controls Migration
-- **Asset Identification:** `shadcn Input` for `assetId` and `sectionId`.
-- **Work Type Select:** `shadcn Select` (`OHE Adjustment`, `OHE Inspection`, `Insulator Replacement`, `Contact Wire Splicing`, `Emergency Breakdown`).
-- **Defect Severity:** Radio group mapped to `defectSeverity` (`LOW` Routine, `HIGH` Urgent, `CRITICAL` Critical).
-- **Operational Timings:** `shadcn Input` for proposed date (`type="date"`), duration, and crew size.
-- **Prerequisite Toggles:** Two `shadcn Switch` controls for `powerBlockRequired` and `towerWagonRequired`.
-- **Remarks:** `shadcn Textarea`.
-- **Status Alert:** `shadcn Alert` component.
-- **Submit Button:** `shadcn Button` displaying submission state.
-
-### 10.2 Summary & Processing Flow
-- **TRD Request Summary:** `shadcn Card` rendering Est. Impact, Resource Load, and Power Block request status.
-- **System Processing Flow Widget:** Dark container rendering `TDMS DATA READY` and `BACKEND & AI ROUTING` steps.
-
----
-
-## 11. Forms & State Preservation
-
-> **CRITICAL RULE:** UI migration must not modify business logic unless required to adapt an event API to the new shadcn component.
-
-### 11.1 State Mapping & Event Adapters
-
-#### 1. Dropdown Select Adapter (`native <select>` vs `shadcn Select`)
-Native HTML `<select>` passes `e.target.value` via `onChange`. `shadcn Select` passes the direct string value via `onValueChange`:
 ```javascript
-// Before (Native select)
-<select name="workType" value={formData.workType} onChange={handleChange}>
+export const DEMO_ACCOUNTS = [
+  {
+    departmentId: "engineering",
+    departmentName: "Engineering",
+    email: "admin@railway.com",
+    password: "admin123",
+    path: "/engineering",
+  },
+  {
+    departmentId: "trd",
+    departmentName: "TRD",
+    email: "trd@railway.com",
+    password: "trd123",
+    path: "/trd",
+  },
+  {
+    departmentId: "st",
+    departmentName: "S&T",
+    email: "snt@railway.com",
+    password: "snt123",
+    path: "/st",
+  },
+];
 
-// Target Adapter (shadcn Select)
-<Select 
-  value={formData.workType} 
-  onValueChange={(val) => setFormData(prev => ({ ...prev, workType: val }))}
->
-  <SelectTrigger><SelectValue placeholder="Select Work Type" /></SelectTrigger>
-  <SelectContent>
-    <SelectItem value="OHE Adjustment">OHE Adjustment</SelectItem>
-  </SelectContent>
-</Select>
+export const DEMO_CREDENTIALS = DEMO_ACCOUNTS[0];
 ```
 
-#### 2. Switch Toggle Adapter (`native <input type="checkbox">` vs `shadcn Switch`)
-Native checkbox passes `e.target.checked`. `shadcn Switch` passes boolean `checked` directly via `onCheckedChange`:
-```javascript
-// Before (Native checkbox)
-<input type="checkbox" checked={formData.powerBlockRequired} onChange={handleChange} />
+### Step-by-Step Login & Validation Lifecycle
 
-// Target Adapter (shadcn Switch)
-<Switch 
-  checked={formData.powerBlockRequired} 
-  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, powerBlockRequired: checked }))} 
-/>
-```
+1. **User Interaction:** The user inputs credentials and selects one of the three interactive department cards (`DepartmentCard.jsx`).
+2. **Form Validation:** `validateForm()` checks that all three fields (`employeeId`, `password`, `selectedDepartment`) are present.
+3. **Account Matching:** The form searches `DEMO_ACCOUNTS` for a matching email and password combination.
+4. **Department Matching Enforcement:**
+   - If the account is found, the system checks whether the user's selected department card matches the account's assigned `departmentId`.
+   - **Mismatched Selection:** If a user enters TRD credentials (`trd@railway.com`) but selects the Engineering card, authentication is rejected with the alert:
+     > `"Selected department does not match your account."`
+5. **Dynamic Redirection:** Upon a complete match, the router navigates to the department's dedicated path, passing the department metadata in navigation state:
+   ```javascript
+   navigate(matchingAccount.path, {
+     state: { department: selectedDepartment },
+   });
+   ```
 
-#### 3. Form Submission Handler (`handleSubmit`)
-Form submission logic, validation checks, payload assembly, and `submitMaintenanceTask` API calls will remain 100% identical.
+### Explicit Non-Production Disclaimer
+
+> [!WARNING]
+> **TEMPORARY DEMO AUTHENTICATION ONLY:**
+> - This authentication layer runs **100% inside the client browser**.
+> - Passwords are plaintext strings stored in `src/data/credentials.js` for evaluation purposes.
+> - No JWT tokens, session cookies, password hashes (bcrypt/argon2), or backend authentication APIs (`/api/v1/auth/login`) are currently engaged.
+> - This implementation is designed exclusively for interface testing, UI verification, and hackathon project demonstration.
 
 ---
 
-## 12. API & Backend Protection
+## 6. Git Development Timeline & Commit History
 
-The migration is **UI-focused only**. The following files and configurations must NOT be altered:
-
-- **`src/services/api.js`:** Axios instance, base URL (`http://localhost:5000/api/v1`), request interceptor for JWT Bearer token, and endpoint functions (`loginUser`, `submitMaintenanceTask`) must remain completely untouched.
-- **Request Payloads:** Exact JSON keys (`assetId`, `sectionId`, `workType`, `defectSeverity`, `dueDate`, `earliestStart`, `latestFinish`, `requestedDurationMin`, `requestedCrewSize`, `machineRequired`, `disconnectionRequired`, `powerBlockRequired`, `towerWagonRequired`, `remarks`) must be preserved without modification.
-
----
-
-## 13. Styling Preservation Plan
-
-### 13.1 Exact Railway & Operational Color Tokens
-All shadcn components will be styled using Tailwind classes referencing the exact color tokens defined in `tailwind.config.js`:
+Reconstructed directly from the project's Git commit history (`git log --all --graph --decorate`):
 
 ```text
-#3B1F16  /* railway-deepBrown */
-#6B3418  /* railway-brown */
-#F97316  /* railway-orange */
-#EA580C  /* railway-deepOrange */
-#F4B942  /* railway-goldenYellow */
-#FFF8EE  /* railway-warmCream */
-#2B211E  /* railway-mainText */
-#341212  /* primary */
-#4d2626  /* primary-container */
-#964900  /* secondary */
-#fc820c  /* secondary-container */
-#fbf9f8  /* surface / background */
-#f0eded  /* surface-container */
-#FFFFFF  /* surface-elevated */
-#D94832  /* critical */
-#ba1a1a  /* error */
-#5C8A56  /* success */
-#3A160A  /* sidebar-bg */
+* ca03bd4 (HEAD -> frontend, origin/frontend) updated login page added all the mails
+* 52dbc31 updated login page
+* 74ec995 aded shadcn components
+* dd0b945 feat: implement Operations Intelligence Dashboard and global sidebar routing
+*   a7b8a64 Merge branch 'frontend' into frontend
+|\  
+| * cebb17c Delete frontend/node_modules directory
+* | 0365d98 feat: complete login, TRD, S&T, and Engineering pages with backend API integration
+|/  
+* 415add3 created login page, now redirect using react router
+| * 83b0667 (origin/data) updated data info
+| * e59231b updated some new rows and columns
+| * c446d81 changed data.py to ipynb for better reading and understanding
+| * 1339bc4 intial synthetic datasets it will be updated when we got realdatasets
+| * c720976 test
+|/  
+| * 8e33f07 (origin/backend) complete backend foundation and database setup
+| * 0c394d8 setup backend dependencies
+|/  
+| * b7188b5 (origin/AI) test
+|/  
+* 3d93a44 (origin/main, origin/HEAD, main) Initial commit
 ```
 
-### 13.2 Styling System Preservation
-- **Global CSS Utility Classes:** Retain `.bg-railway-pattern`, `.bg-warm-pattern`, `.railway-glass`, `.bg-grid-pattern`, `.shadow-ambient`, `.shadow-elevated`, and `.border-subtle` in `src/index.css`.
-- **Custom Scrollbars:** Retain warm brown/orange WebKit scrollbar rules.
-- **Typography:** Retain font family stack (`Plus Jakarta Sans`, `Inter`, `JetBrains Mono` for mono data).
-- **Component Customization:** Customize shadcn components via `className` and CVA variant extensions rather than modifying global CSS variables that would override existing theme tokens.
+### Branch Topology
+- **`main` (`origin/main`):** Initial repository skeleton.
+- **`frontend` (`origin/frontend`):** Active development branch housing the complete React + Vite client.
+- **`origin/backend`:** Independent development branch containing Express server setup and Prisma schema.
+- **`origin/data`:** Independent data engineering branch containing synthetic CSVs and Jupyter generation scripts.
+- **`origin/AI`:** Independent exploratory branch for machine learning models.
+
+### Key Commit Breakdown
+
+#### 1. `3d93a44` — Initial commit
+- **Author:** Nitin Dhawan
+- **Date:** Tue Aug 25 19:52:01 2026 +0530
+- **What Changed:** Created repository with baseline `README.md`.
+- **Significance:** Initial project initialization.
+
+#### 2. `415add3` — created login page, now redirect using react router
+- **Author:** Someshwar
+- **Date:** Wed Aug 26 12:49:15 2026 +0530
+- **What Changed:** Introduced the initial React + Vite frontend scaffold, Tailwind CSS configuration, initial `LoginPage.jsx`, `LoginForm.jsx`, `DepartmentCard.jsx`, `PasswordInput.jsx`, and basic UI primitives.
+- **Significance:** First working frontend commit translating Stitch AI visual prototypes into React.
+
+#### 3. `cebb17c` — Delete frontend/node_modules directory
+- **Author:** Nitin Dhawan
+- **Date:** Thu Aug 27 00:23:19 2026 +0530
+- **What Changed:** Removed accidentally committed `node_modules` from remote branch history to maintain repository hygiene.
+
+#### 4. `0365d98` — feat: complete login, TRD, S&T, and Engineering pages with backend API integration
+- **Author:** Someshwar
+- **Date:** Sun Aug 30 19:24:20 2026 +0530
+- **What Changed:** Implemented full department portal pages (`EngineeringPage.jsx`, `TRDPage.jsx`, `STPage.jsx`), added `SideBarLayout.jsx`, created `src/services/api.js` Axios client, and connected routes in `App.jsx`.
+- **Significance:** Expanded application from a single login view into a multi-department railway maintenance portal.
+
+#### 5. `a7b8a64` — Merge branch 'frontend' into frontend
+- **Author:** Someshwar
+- **Date:** Mon Aug 31 13:46:04 2026 +0530
+- **What Changed:** Unified parallel frontend branches cleanly resolving remote tracking differences.
+
+#### 6. `dd0b945` — feat: implement Operations Intelligence Dashboard and global sidebar routing
+- **Author:** Anubhav
+- **Date:** Mon Aug 31 15:54:50 2026 +0530
+- **What Changed:** Added `DashboardPage.jsx` (`/dashboard`), updated `SideBarLayout.jsx` with active route highlights, refined background grid patterns, and added telemetry KPI cards.
+- **Significance:** Created the high-level Command Center dashboard for railway corridor operations.
+
+#### 7. `74ec995` — aded shadcn components
+- **Author:** Someshwar
+- **Date:** Tue Sep 1 07:19:43 2026 +0530
+- **What Changed:** Major UI modernization. Installed and configured official `shadcn/ui` primitives (`Select`, `Switch`, `Alert`, `Badge`, `Progress`, `Avatar`, `Tooltip`, `Textarea`). Extracted layout shell into `Sidebar.jsx` and `Header.jsx`. Extracted reusable domain components (`SeveritySelector`, `MaintenanceSummary`, `ProcessingPipeline`, `WorkflowStepper`).
+- **Significance:** Standardized enterprise design system, eliminating native HTML inputs across all department views.
+
+#### 8. `52dbc31` — updated login page
+- **Author:** Someshwar
+- **Date:** Wed Sep 2 23:59:01 2026 +0530
+- **What Changed:** Streamlined `LoginPage.jsx` layout for cleaner responsiveness; adapted `DepartmentCard.jsx` for interactive selection without form auto-submission; added `credentials.js`.
+- **Significance:** Focused login experience entirely on client-side department selection.
+
+#### 9. `ca03bd4` — updated login page added all the mails
+- **Author:** Someshwar
+- **Date:** Fri Sep 11 14:18:12 2026 +0530
+- **What Changed:** Expanded `credentials.js` into multi-account `DEMO_ACCOUNTS` array supporting Engineering, TRD, and S&T accounts; updated `LoginForm.jsx` to enforce department matching and route directly to `/engineering`, `/trd`, and `/st`.
+- **Significance:** Established role-based demo access control across all three railway departments.
 
 ---
 
-## 14. Responsive Design Plan
+## 7. Current Features by Module
 
-The responsive layout behavior must match the existing interface across all screen tiers:
+### 1. Authentication & Role Selection (`/`)
+- **Interactive Department Cards:** Visual selection for Engineering, S&T, and TRD with active orange borders and checkmarks.
+- **Show/Hide Password Input:** Native toggle icon for password visibility.
+- **Client-Side Form Validation:** Real-time error messages for missing credentials or unselected departments.
+- **Role-Based Demo Matching:** Dynamic authentication validating email, password, and department alignment.
+- **Alert Feedback Banners:** Distinct color-coded alerts for authentication success, failure, and department mismatches.
 
-| Layout Region | Mobile (`<640px`) | Tablet (`640px - 1024px`) | Desktop / XL (`>1280px`) |
-| :--- | :--- | :--- | :--- |
-| **Sidebar Navigation** | Hidden in drawer / collapsed (`Sheet`) | Collapsible icon rail | Fixed 280px width (`w-[280px]`) |
-| **Dashboard KPI Grid** | 1 Column (`grid-cols-1`) | 2 Columns (`sm:grid-cols-2`) | 4 Columns (`lg:grid-cols-4`) |
-| **Dashboard Main Content** | 1 Column (`grid-cols-1`) | 1 Column (`grid-cols-1`) | 2 Columns (8 cols / 4 cols) |
-| **Engineering Bento Grid** | 1 Column (`grid-cols-1`) | 1 Column (`grid-cols-1`) | 12 Columns (`xl:grid-cols-12`) |
-| **S&T Form & Summary** | 1 Column flex column | 1 Column flex column | 2 Columns flex row (`xl:w-[380px]`) |
-| **TRD Bento Grid** | 1 Column (`grid-cols-1`) | 1 Column (`grid-cols-1`) | 12 Columns (8 cols / 4 cols) |
+### 2. Operations Intelligence Dashboard (`/dashboard`)
+- **Macro KPI Telemetry:** Real-time summary cards for High Priority Tasks, Assets at Risk, Resource Availability, and Average Block Duration.
+- **Corridor Circular Availability Gauge:** Custom SVG progress ring visualizing corridor score (`52.7 SCORE`) on the `NDLS → NZM` section.
+- **AI Integrated Railway Planner Card:** Conflict detection widget highlighting infeasible block requests (`STATUS: INFEASIBLE`) and conflicting asset IDs (`TDMS_08539`).
+- **Critical Asset Degradation Panel:** Telemetry tracking for critical section wear.
+
+### 3. Civil & Track Engineering Portal (`/engineering`)
+- **Asset-to-Section Auto-Fill:** Select dropdown for asset IDs (`TRK-1049-A`, `SWT-992-B`) that automatically populates the corresponding track section code.
+- **Work Type Selector:** Dropdown covering Track Tamping, Track Renewal, Ballast Cleaning, Rail Grinding, and Switch Inspection.
+- **Defect Severity Selector:** Segmented control toggling `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL` severity ratings.
+- **Operational Window Selectors:** Date and time inputs for due date, earliest start, and latest finish.
+- **Logistics Controls:** Inputs for requested duration (minutes), crew size, and machine requirement switch.
+- **Animated 5-Step Process Stepper:** Interactive visual timeline animating task submission from creation to CP-SAT optimizer queueing.
+- **Live Maintenance Summary Card:** Reactive side card displaying real-time requisition parameters.
+
+### 4. Traction Distribution Portal (`/trd`)
+- **OHE Asset Management:** Inputs for overhead equipment asset and section tracking.
+- **Specialized Work Types:** OHE Adjustment, Inspection, Insulator Replacement, Contact Wire Splicing, Emergency Breakdown.
+- **Prerequisite Safety Switches:** Independent switches for **Power Block Required** (25kV de-energization) and **Tower Wagon Required**.
+- **Vertical TDMS Processing Flow Widget:** Status timeline tracking backend data preparation and AI routing.
+
+### 5. Signal & Telecommunication Portal (`/st`)
+- **Signaling Asset Controls:** Dedicated inputs for point machines, track circuits, and electronic interlocking units.
+- **Interlocking Disconnection Switch:** Safety prerequisite toggle indicating whether formal signal disconnection is required.
+- **Vertical SMMS Processing Flow Widget:** Status pipeline tracking signal data ingestion and failure risk calculation.
 
 ---
 
-## 15. Custom Components That Should Remain Custom
+## 8. Current Limitations
 
-The following specialized UI components serve unique visualization or animation roles and will **NOT** be replaced by standard shadcn primitives. They will be wrapped inside `shadcn Card` containers:
+To maintain technical transparency, the following limitations are present in the current codebase:
 
-1. **Corridor Availability Circular Score (`DashboardPage`):** Custom SVG/CSS progress ring displaying `52.7 SCORE` and route indicator (`NDLS -> NZM`).
-2. **5-Step Animated Workflow Timeline (`EngineeringPage`):** Multi-step animated process stepper with state-driven connecting progress line.
-3. **AI System Processing Flow Pipeline (`STPage`, `TRDPage`):** Vertical step node connector displaying backend & AI validation pipeline steps.
-4. **Geolocation Map Preview Widget (`EngineeringPage`):** Decorative satellite/grid map snippet overlay box.
+1. **No Backend Persistence:** The frontend does not currently store or retrieve submitted maintenance tasks from a database; submitted tasks update client-side state and trigger simulation animations.
+2. **Hardcoded Telemetry Metrics:** Telemetry figures on the Dashboard (e.g., 76% resource availability, 12 high priority tasks) are static constants embedded in JSX.
+3. **Unauthenticated Route Guarding:** Routes (`/dashboard`, `/engineering`, `/trd`, `/st`) can be navigated to directly via URL without prior login because client-side auth tokens are not enforced in route wrappers.
+4. **No Real-Time WebSocket Updates:** Task statuses do not update in real-time across multiple browsers.
 
 ---
 
-## 16. Reusable Components to Extract
+## 9. Temporary / Mock Components in Codebase
 
-To eliminate duplicate code across `EngineeringPage`, `STPage`, and `TRDPage`, the following shared domain components will be extracted into `src/components/shared/`:
+| Component / File | Current Status | Real Implementation Plan |
+| :--- | :--- | :--- |
+| `src/data/credentials.js` | Plaintext array of 3 demo accounts | Replace with backend JWT issue endpoint (`/api/v1/auth/login`) and encrypted cookies. |
+| `src/components/auth/LoginForm.jsx` | Matches against local `DEMO_ACCOUNTS` | Will call `loginUser()` in `src/services/api.js` and store Bearer token in localStorage/cookies. |
+| `src/pages/DashboardPage.jsx` | Static KPI numbers & SVG score ring | Will fetch aggregated metrics from `/api/v1/dashboard/metrics`. |
+| `WorkflowStepper.jsx` | Client-side `setTimeout` animation | Will poll task status from backend job queue (Celery/BullMQ/Redis) based on real optimizer progress. |
+| `src/services/api.js` | Configured Axios client pointing to localhost:5000 | Will connect to live backend microservices. |
+
+---
+
+## 10. Planned Backend, Database & AI Integration
+
+The system's target production architecture is established in the repository's `backend` branch and project documentation:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                   REACT + VITE FRONTEND                     │
+│  (DashboardPage, EngineeringPage, TRDPage, STPage, Login)   │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ HTTPS / JSON REST API
+                               ▼
+┌─────────────────────────────────────────────────────────────┐
+│                 NODE.JS / EXPRESS.JS BACKEND                │
+│                 (Located on branch: backend)                │
+│  • JWT Authentication Middleware (/api/v1/auth)             │
+│  • Maintenance Task Dispatcher (/api/v1/maintenance)        │
+│  • Corridor Health Telemetry Aggregator (/api/v1/dashboard) │
+└──────────────┬──────────────────────────────┬───────────────┘
+               │                              │
+               │ Prisma 7 ORM                 │ REST / gRPC Dispatch
+               ▼                              ▼
+┌──────────────────────────────┐ ┌─────────────────────────────┐
+│     POSTGRESQL DATABASE      │ │      AI / CP-SAT ENGINE     │
+│  • Users & Departments       │ │  (Python / Google OR-Tools) │
+│  • Sections & Stations       │ │  • Conflict Resolution      │
+│  • Historical Blocks         │ │  • Priority Scoring Matrix  │
+│  • Active Maintenance Tasks  │ │  • Optimal Slot Allocation  │
+└──────────────────────────────┘ └─────────────────────────────┘
+```
+
+### Express.js REST API Layer
+Found on `origin/backend`:
+- Built on Express 5.2.1, Node.js ES Modules.
+- Structured with modular routers (`routes/`), controllers, and centralized error handling middleware (`middleware/errorHandler.js`).
+- Base endpoint: `http://localhost:5000/api/v1`.
+
+### Prisma ORM & PostgreSQL Database
+Found on `origin/backend`:
+- Uses Prisma 7.10.0 with PostgreSQL adapter (`@prisma/adapter-pg`).
+- Configured in `backend/prisma/schema.prisma` with initial database migrations (`migrations/20260827034743_init/migration.sql`).
+- Models planned for `User`, `Department`, `MaintenanceTask`, `Section`, `CorridorScore`, and `Resource`.
+
+### Google OR-Tools CP-SAT & ML Optimization Engine
+- **Solver Technology:** Google OR-Tools Constraint Programming (CP-SAT) solver for discrete maintenance slot scheduling.
+- **Inputs:** Requisition duration, section headway constraints, train timetable forecasts (goods & passenger), crew availability, and required track machinery.
+- **Objective Function:** Minimize train schedule disruptions while maximizing total maintenance track km completed.
+
+---
+
+## 11. Project Status Matrix
+
+| Subsystem / Area | Current Status | Technical Implementation Notes |
+| :--- | :--- | :--- |
+| **Visual Design Concept** | **Completed** | Designed using Google Stitch AI; defined color ramps, typography, and patterns. |
+| **React Frontend Framework** | **Completed** | React 18, Vite 5, Tailwind CSS, shadcn/ui primitives. Clean build (`npm run build`). |
+| **Login User Interface** | **Completed** | Responsive split layout, department cards, show/hide password, alert toasts. |
+| **Demo Authentication** | **Completed (Demo Only)** | Client-side validation against `DEMO_ACCOUNTS` in `credentials.js`. |
+| **Role-Based Direct Routing** | **Completed** | Engineering $\rightarrow$ `/engineering`, TRD $\rightarrow$ `/trd`, S&T $\rightarrow$ `/st`. |
+| **Department Selection Mismatch Check** | **Completed** | Rejects mismatched department logins with descriptive toast notification. |
+| **Engineering Maintenance Portal** | **Completed (UI & Flow)** | Full form controls, dynamic section auto-fill, 5-step animated stepper. |
+| **TRD Maintenance Portal** | **Completed (UI & Flow)** | Full form controls, Power Block & Tower Wagon switches, TDMS pipeline. |
+| **S&T Maintenance Portal** | **Completed (UI & Flow)** | Full form controls, Interlocking Disconnection switch, SMMS pipeline. |
+| **Operations Intelligence Dashboard** | **Completed (UI & Flow)** | KPI cards, AI Planner conflict cards, Corridor availability circular gauge. |
+| **Backend API Services** | **In Progress / Branch** | Initial Express server & health route created on `origin/backend`. |
+| **Database & Schema** | **In Progress / Branch** | Prisma 7 schema and migrations configured on `origin/backend`. |
+| **Synthetic Datasets** | **Completed / Branch** | 9 domain CSV datasets and generation scripts available on `origin/data`. |
+| **AI / CP-SAT Solver Integration** | **Planned / Future** | Form payloads structured; solver engine connection planned for Stage 8. |
+| **Production JWT Authentication** | **Planned / Future** | Will replace demo credentials with signed JWT access/refresh tokens. |
+| **Cloud Deployment** | **Planned / Future** | Vercel (Frontend) and Render/Railway (Backend & Database) ready. |
+
+---
+
+## 12. How to Run & Test the Application
+
+### Prerequisites
+- Node.js 18.x or higher
+- npm 9.x or higher
+
+### Installation & Execution Steps
+
+1. **Clone the repository and switch to the frontend branch:**
+   ```bash
+   git clone https://github.com/nitindhawan29/RailwayBlockAI.git
+   cd RailwayBlockAI
+   git checkout frontend
+   ```
+
+2. **Navigate to the frontend directory:**
+   ```bash
+   cd frontend
+   ```
+
+3. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+4. **Start the Vite development server:**
+   ```bash
+   npm run dev
+   ```
+   The application will launch at `http://localhost:5173/` (or `http://localhost:5174/` if 5173 is occupied).
+
+5. **Build for production verification:**
+   ```bash
+   npm run build
+   ```
+   Generates optimized production assets in `frontend/dist/` without compilation errors.
+
+---
+
+### Verifying All 3 Demo Login Flows
+
+Use the following credentials on the login screen (`/`):
+
+#### 1. Civil & Track Engineering Portal
+- **Step 1:** Click on the **Engineering** department card (orange highlight).
+- **Step 2:** Enter Email: `admin@railway.com`
+- **Step 3:** Enter Password: `admin123`
+- **Step 4:** Click **SIGN IN**.
+- **Expected Outcome:** Navigates directly to `/engineering`.
+
+#### 2. Traction Distribution (TRD) Portal
+- **Step 1:** Click on the **TRD** department card (orange highlight).
+- **Step 2:** Enter Email: `trd@railway.com`
+- **Step 3:** Enter Password: `trd123`
+- **Step 4:** Click **SIGN IN**.
+- **Expected Outcome:** Navigates directly to `/trd`.
+
+#### 3. Signal & Telecommunication (S&T) Portal
+- **Step 1:** Click on the **S&T** department card (orange highlight).
+- **Step 2:** Enter Email: `snt@railway.com`
+- **Step 3:** Enter Password: `snt123`
+- **Step 4:** Click **SIGN IN**.
+- **Expected Outcome:** Navigates directly to `/st`.
+
+#### 4. Verifying Department Mismatch Rejection
+- **Test:** Select the **Engineering** card, but enter TRD credentials (`trd@railway.com` / `trd123`).
+- **Expected Outcome:** Login is rejected. Red toast displays:
+  > *"Selected department does not match your account."*
+- **Test:** Select the **TRD** card, but enter S&T credentials (`snt@railway.com` / `snt123`).
+- **Expected Outcome:** Login is rejected with the same mismatch toast.
+
+---
+
+## 13. Branch & Git Collaboration Workflow
 
 ```text
-src/components/shared/
-├── MaintenanceSummary.jsx
-├── ProcessingPipeline.jsx
-└── WorkflowStepper.jsx
+       origin/main ──────● (Initial Commit: 3d93a44)
+                         │
+        ┌────────────────┼────────────────┬────────────────┐
+        ▼                ▼                ▼                ▼
+   origin/data     origin/AI       origin/backend    frontend (Active UI)
+   (CSVs & EDA)    (Notebooks)     (Express+Prisma)  │
+                                                     ├─ 415add3 (Login Page)
+                                                     ├─ 0365d98 (Dept Portals)
+                                                     ├─ dd0b945 (Dashboard)
+                                                     ├─ 74ec995 (shadcn/ui)
+                                                     ├─ 52dbc31 (Login Update)
+                                                     └─ ca03bd4 (Multi-Account Demo Auth)
 ```
 
-### Shared Component Details
-
-1. **`MaintenanceSummary.jsx`**
-   - **Purpose:** Renders live request summary preview card.
-   - **Used In:** `EngineeringPage`, `STPage`, `TRDPage`.
-   - **Props:** `assetId`, `sectionId`, `workType`, `defectSeverity`, `timeframe`, `logistics`, `specialFlags`.
-   - **Internal Primitives:** `shadcn Card`, `CardHeader`, `CardTitle`, `CardContent`, `Badge`.
-
-2. **`ProcessingPipeline.jsx`**
-   - **Purpose:** Renders dark-themed vertical AI system flow timeline.
-   - **Used In:** `STPage`, `TRDPage`.
-   - **Props:** `title`, `steps` (array of step objects with status).
-   - **Internal Primitives:** `shadcn Card`, `Badge`.
-
-3. **`WorkflowStepper.jsx`**
-   - **Purpose:** Renders 5-step animated process stepper.
-   - **Used In:** `EngineeringPage` (and scalable to other portals).
-   - **Props:** `currentStep`, `steps`.
-   - **Internal Primitives:** `shadcn Progress`, `Badge`.
+- **Feature Isolation:** New features are developed on topic branches before merging into `frontend`.
+- **Clean Commits:** Commit messages follow conventional commit standards (`feat:`, `fix:`, `refactor:`).
+- **Zero Build Warnings:** Every commit pushed to `frontend` must compile cleanly via `npm run build`.
 
 ---
-
-## 17. Migration Order
-
-The migration will be executed strictly in the following 13-stage sequence:
-
-```text
-1. Verify shadcn configuration (components.json & utils.js)
-        ↓
-2. Add required shadcn components (npx shadcn add...)
-        ↓
-3. Convert shared UI primitives (Select, Switch, Alert, Badge, Avatar)
-        ↓
-4. Convert SideBarLayout (Header & Sidebar subcomponents)
-        ↓
-5. Convert DashboardPage (KPI Cards, AI Planner, Corridor wrapper)
-        ↓
-6. Convert EngineeringPage (Form inputs, Selects, Switch, Stepper wrapper)
-        ↓
-7. Convert STPage (Form inputs, Selects, Disconnection switch, Flow wrapper)
-        ↓
-8. Convert TRDPage (Form inputs, Selects, Power Block/Tower Wagon switches)
-        ↓
-9. Extract genuinely reusable components (MaintenanceSummary, ProcessingPipeline)
-        ↓
-10. Run build (npm run build)
-        ↓
-11. Test functionality (Form state, validation, API submissions)
-        ↓
-12. Test responsive layouts (Mobile, Tablet, Desktop viewports)
-        ↓
-13. Perform visual comparison (Zero visual regression check)
-```
-
----
-
-## 18. Risk Assessment
-
-| Feature / Area | Risk | Difficulty | Potential Regression | Mitigation Strategy |
-| :--- | :--- | :--- | :--- | :--- |
-| **Sidebar Collapse State** | Medium | 🔴 Hard | Sidebar state toggle breaking layout width or content squishing. | Retain exact `isSidebarOpen` boolean state and CSS width transition classes in `SideBarLayout.jsx`. |
-| **Radix Select Change Handler** | Medium | 🟡 Medium | Form state (`formData.workType`, `assetId`) not updating on dropdown change. | Use explicit `onValueChange={(val) => handleSelectChange('workType', val)}` adapter functions. |
-| **Switch State Synchronization** | Low | 🟢 Easy | Toggle switches failing to reflect state boolean (`machineReq`, `disconnectionRequired`). | Map `checked={formData.field}` and `onCheckedChange` directly. |
-| **Severity Group Selection** | Low | 🟡 Medium | Severity selection button active colors not changing dynamically. | Style `shadcn Button` primitives conditionally based on `defectSeverity === level`. |
-| **Engineering Stepper State** | Low | 🟡 Medium | Animation sequence breaking during form submission. | Do NOT alter `currentStep` `setTimeout` logic inside `handleSubmit`. Only wrap outer nodes with shadcn primitives. |
-| **API Payload Compatibility** | Medium | 🟢 Easy | Payload missing keys due to component prop name mismatch. | Verify compiled `payload` object against backend spec prior to calling `submitMaintenanceTask`. |
-| **Responsive Grid Overflow** | Low | 🟢 Easy | Horizontal scrollbar appearing on smaller viewports. | Maintain `w-full max-w-[1600px] mx-auto` and `overflow-x-hidden` containers. |
-
----
-
-## 19. Validation Checklist
-
-### Build Verification
-- [ ] `npm run build` succeeds without syntax or Vite bundler errors.
-- [ ] No missing imports or un-exported component references.
-- [ ] No circular dependency warnings.
-
-### Login Page Verification (Untouched)
-- [ ] `/` route renders `LoginPage.jsx` without any modifications.
-- [ ] Authentication form validation and API routing function as expected.
-- [ ] Quick access department cards navigate to `/engineering`, `/st`, `/trd`.
-
-### Operations Dashboard (`/dashboard`)
-- [ ] `/dashboard` route loads successfully inside `SideBarLayout`.
-- [ ] 4 KPI summary cards display correct values and left accent border colors.
-- [ ] AI Integrated Railway Planner displays `STATUS: INFEASIBLE` badge and task pills.
-- [ ] Corridor Availability Score displays circular 52.7 score gauge cleanly.
-- [ ] Header search input, notifications toggle, and avatar display properly.
-- [ ] Sidebar toggle expands and collapses navigation smoothly.
-
-### Engineering Portal (`/engineering`)
-- [ ] `/engineering` route loads inside `SideBarLayout`.
-- [ ] Asset ID `shadcn Select` updates section ID automatically (`TRK-1049-A` $\rightarrow$ `SEC-ALPHA-NW`).
-- [ ] Work Type `shadcn Select` allows selection.
-- [ ] Defect Severity button group highlights selected severity.
-- [ ] Date and time `shadcn Input` controls update state.
-- [ ] Machine Required `shadcn Switch` toggles state correctly.
-- [ ] Submitting form triggers `submitMaintenanceTask` API call and runs 5-step animated stepper sequence.
-- [ ] Status `shadcn Alert` renders success banner upon completion.
-
-### S&T Portal (`/st`)
-- [ ] `/st` route loads inside `SideBarLayout`.
-- [ ] Asset ID and Section ID `shadcn Input` fields update.
-- [ ] Work Type `shadcn Select` functions cleanly.
-- [ ] Disconnection Required `shadcn Switch` updates request summary.
-- [ ] Submitting form calls API and updates status alert.
-- [ ] System processing flow widget displays vertical steps.
-
-### TRD Portal (`/trd`)
-- [ ] `/trd` route loads inside `SideBarLayout`.
-- [ ] Work Type `shadcn Select` and severity radio options work cleanly.
-- [ ] Power Block Required and Tower Wagon Required `shadcn Switch` controls update summary panel.
-- [ ] Submitting form calls API and displays status banner.
-- [ ] TRD request summary and processing flow update dynamically.
-
-### Responsive & Layout Verification
-- [ ] Mobile viewports (<640px) display mobile navigation drawer cleanly without horizontal overflow.
-- [ ] Tablet viewports (640px-1024px) collapse grids cleanly into 2 columns.
-- [ ] Desktop viewports (>1280px) render full 12-column Bento grids.
-- [ ] Custom warm brown and orange WebKit scrollbars remain active.
-
----
-
-## 20. Definition of Done
-
-The implementation task will be considered 100% complete when all of the following criteria are satisfied:
-
-1. All non-login pages (`DashboardPage`, `EngineeringPage`, `STPage`, `TRDPage`) and layout shell (`SideBarLayout`) are refactored to use `shadcn/ui` primitives (`Select`, `Switch`, `Alert`, `Badge`, `Progress`, `Avatar`, `Input`, `Button`, `Card`).
-2. Login page (`LoginPage.jsx`, `LoginForm.jsx`, `DepartmentCard.jsx`, `PasswordInput.jsx`) remains completely untouched.
-3. Existing visual design, warm/dark color palettes (`#3B1F16`, `#F97316`, `#3A160A`, etc.), fonts, glassmorphism, and background patterns are preserved with zero visual regression.
-4. All form controls, React state bindings, event handlers, and validation rules operate identically.
-5. Integration with `src/services/api.js` (`submitMaintenanceTask`) and backend payload formats remains 100% operational.
-6. All application routes (`/`, `/dashboard`, `/engineering`, `/st`, `/trd`) function seamlessly in `react-router-dom`.
-7. Existing responsive grid behaviors and mobile drawer navigation work across all viewport sizes.
-8. Specialized visualizations (Corridor circular score, 5-step workflow stepper, AI processing pipeline) remain fully functional.
-9. `npm run build` executes cleanly with zero errors.
-10. No unnecessary third-party packages or visual redesigns are introduced.
-
----
-*IMPLEMENTATION.md created for Railway Block AI Frontend Modernization Plan.*
+*IMPLEMENTATION.md — RailwayBlockAI Technical System Documentation.*

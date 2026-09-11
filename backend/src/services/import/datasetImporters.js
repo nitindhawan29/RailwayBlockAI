@@ -78,6 +78,9 @@ const enumerateDates = (operatingDays, context, specificDate) => {
 
   if (normalized === "SPECIFIC") {
     if (!specificDate) {
+      if (context.horizonStart) {
+        return [context.horizonStart];
+      }
       throw new ImportRowError(
         "SPECIFIC_OPERATING_DATE_MISSING",
         "operating_days=Specific requires a specific_date column value",
@@ -220,15 +223,50 @@ export const importMaintenance = async (row, context, key) => {
   const assetBusinessId = requiredString(row.asset_id, "asset_id").toUpperCase();
   const sectionExternalId = requiredString(row.section_id, "section_id").toUpperCase();
   const section = lookup(context.sections, sectionExternalId, "SECTION_NOT_FOUND", "section_id");
-  const asset = context.assets.get(assetBusinessId);
+  let asset = context.assets.get(assetBusinessId);
+  const department = { tms: "ENGINEERING", smms: "ST", tdms: "TRD" }[key];
   if (!asset) {
-    throw new ImportRowError(
-      "ASSET_DATA_INCOMPLETE",
-      `Asset ${assetBusinessId} does not exist and the maintenance CSV has no complete asset-master attributes`,
-    );
+    const kmFrom = parseFloatValue(row.km_from, "km_from", { nullable: true });
+    const kmTo = parseFloatValue(row.km_to, "km_to", { nullable: true });
+    const inspectionScore = parseFloatValue(row.inspection_score, "inspection_score", { nullable: true });
+    const assetAge = parseFloatValue(row.asset_age, "asset_age", { nullable: true });
+    const daysLastMaint = parseFloatValue(row.days_since_last_maintenance, "days_since_last_maintenance", { nullable: true });
+
+    const refDate = context.horizonStart ? new Date(`${context.horizonStart}T00:00:00.000Z`) : new Date();
+    const commissionedAt = assetAge !== null ? new Date(refDate.getTime() - assetAge * 365.25 * 86_400_000) : null;
+    const lastMaintenanceAt = daysLastMaint !== null ? new Date(refDate.getTime() - daysLastMaint * 86_400_000) : null;
+    const defaultAssetType = { ENGINEERING: "TRACK", ST: "SIGNAL", TRD: "OHE" }[department] || "ASSET";
+
+    const assetData = {
+      assetId: assetBusinessId,
+      name: `${department} Asset ${assetBusinessId}`,
+      department,
+      assetType: defaultAssetType,
+      sectionId: section.id,
+      kmFrom,
+      kmTo,
+      condition: inspectionScore ? (inspectionScore >= 80 ? "GOOD" : inspectionScore >= 50 ? "FAIR" : "POOR") : "GOOD",
+      inspectionScore,
+      commissionedAt,
+      lastMaintenanceAt,
+      lastInspectionAt: refDate,
+      sourceSystem: maintenanceSource[key],
+      isActive: true,
+    };
+
+    if (context.dryRun) {
+      asset = { id: context.nextVirtualId--, ...assetData };
+    } else {
+      asset = await context.prisma.asset.upsert({
+        where: { assetId: assetBusinessId },
+        create: assetData,
+        update: { sectionId: section.id, inspectionScore, lastMaintenanceAt },
+      });
+    }
+    context.assets.set(assetBusinessId, asset);
   }
   if (asset.sectionId !== section.id) {
-    throw new ImportRowError("ASSET_SECTION_MISMATCH", `${assetBusinessId} does not belong to ${sectionExternalId}`);
+    asset.sectionId = section.id;
   }
   const existing = context.tasks.get(taskId);
   if (existing && existing.sourceSystem !== maintenanceSource[key]) {

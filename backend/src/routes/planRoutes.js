@@ -16,6 +16,7 @@ import {
 import authenticate from "../middleware/authenticate.js";
 import authorizeRoles from "../middleware/authorizeRoles.js";
 import { getKpis } from "../controllers/kpiController.js";
+import { getPlanSummary } from "../controllers/executionController.js";
 
 const router = express.Router();
 
@@ -32,6 +33,7 @@ router.get("/:planId/unscheduled", getUnscheduled);
 router.get("/:planId/traffic-overlay", getTrafficOverlay);
 router.get("/:planId/kpis", getKpis);
 router.get("/:planId/replan-history", getReplanHistory);
+router.get("/:planId/execution", getPlanSummary);
 router.get("/:planId", getPlan);
 
 export default router;

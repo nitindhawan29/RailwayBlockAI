@@ -226,6 +226,25 @@ enum OptimizationAttemptStatus {
   FAILED
 }
 
+enum BlockExecutionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskExecutionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ExecutionEventAction {
+  BLOCK_STARTED
+  TASK_COMPLETED
+  BLOCK_COMPLETED
+  EXECUTION_FEEDBACK_GENERATED
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -251,6 +270,10 @@ model User {
   planningRuns              PlanningRun[]
   planAuditEvents           PlanAuditEvent[]
   replanningRuns            ReplanningRun[]
+  blockExecutionsStarted    BlockExecution[] @relation("BlockExecutionStartedBy")
+  blockExecutionsCompleted  BlockExecution[] @relation("BlockExecutionCompletedBy")
+  taskExecutionsUpdated     TaskExecution[]  @relation("TaskExecutionUpdatedBy")
+  executionEvents           ExecutionEvent[] @relation("ExecutionEventActor")
 }
 
 model Station {
@@ -815,6 +838,7 @@ model MaintenanceBlock {
   createdAt                 DateTime                @default(now())
   tasks                     BlockTask[]
   resources                 BlockResource[]
+  execution                 BlockExecution?
 
   @@index([planId, startTime, endTime])
   @@index([sectionId, startTime, endTime])
@@ -829,6 +853,7 @@ model BlockTask {
   block             MaintenanceBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
   maintenanceTaskId Int
   maintenanceTask   MaintenanceTask  @relation(fields: [maintenanceTaskId], references: [id])
+  execution         TaskExecution?
 
   @@unique([blockId, maintenanceTaskId])
   @@index([maintenanceTaskId])
@@ -859,4 +884,92 @@ model PlanUnscheduledTask {
 
   @@unique([planId, maintenanceTaskId])
   @@index([maintenanceTaskId])
+}
+
+model BlockExecution {
+  id                  Int                  @id @default(autoincrement())
+  blockId             Int                  @unique
+  block               MaintenanceBlock     @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  status              BlockExecutionStatus @default(NOT_STARTED)
+  actualStart         DateTime?
+  actualEnd           DateTime?
+  actualDurationMin   Int?
+  startVarianceMin    Int?
+  endVarianceMin      Int?
+  durationVarianceMin Int?
+  wasOverrun          Boolean?
+  overrunMinutes      Int?
+  startedByUserId     Int?
+  startedBy           User?                @relation("BlockExecutionStartedBy", fields: [startedByUserId], references: [id], onDelete: SetNull)
+  completedByUserId   Int?
+  completedBy         User?                @relation("BlockExecutionCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  notes               String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  taskExecutions      TaskExecution[]
+  feedback            ExecutionFeedback?
+  events              ExecutionEvent[]
+
+  @@index([status, updatedAt])
+  @@index([startedByUserId])
+  @@index([completedByUserId])
+}
+
+model TaskExecution {
+  id                 Int                 @id @default(autoincrement())
+  blockExecutionId   Int
+  blockExecution     BlockExecution      @relation(fields: [blockExecutionId], references: [id], onDelete: Cascade)
+  blockTaskId        Int                 @unique
+  blockTask          BlockTask           @relation(fields: [blockTaskId], references: [id], onDelete: Cascade)
+  status             TaskExecutionStatus @default(NOT_STARTED)
+  actualStart        DateTime?
+  actualEnd          DateTime?
+  actualDurationMin  Int?
+  outputAchievedPct  Float?
+  issueCode          String?
+  notes              String?
+  updatedByUserId    Int?
+  updatedBy          User?               @relation("TaskExecutionUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([blockExecutionId, status])
+  @@index([updatedByUserId])
+}
+
+model ExecutionFeedback {
+  id                       Int            @id @default(autoincrement())
+  blockExecutionId         Int            @unique
+  blockExecution           BlockExecution @relation(fields: [blockExecutionId], references: [id], onDelete: Cascade)
+  feedbackVersion          String         @default("execution-feedback-v1")
+  requestedDurationMin     Int
+  predictedDurationMin     Int?
+  reservedDurationMin      Int
+  actualDurationMin        Int
+  durationErrorMin         Int?
+  predictedOverrunProb     Float?
+  actualOverrun            Boolean
+  actualOverrunMinutes     Int
+  taskSnapshot             Json
+  resourceSnapshot         Json?
+  modelVersions            Json?
+  contextSnapshot          Json?
+  generatedAt              DateTime       @default(now())
+
+  @@index([generatedAt])
+  @@index([actualOverrun, generatedAt])
+}
+
+model ExecutionEvent {
+  id               Int                  @id @default(autoincrement())
+  blockExecutionId Int
+  blockExecution   BlockExecution       @relation(fields: [blockExecutionId], references: [id], onDelete: Cascade)
+  action           ExecutionEventAction
+  actorUserId      Int
+  actor             User                 @relation("ExecutionEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  metadata         Json?
+  createdAt        DateTime              @default(now())
+
+  @@index([blockExecutionId, createdAt])
+  @@index([actorUserId])
 }

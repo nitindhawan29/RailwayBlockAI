@@ -19,6 +19,61 @@ const isRetryable = (error) => error?.code === "P2034";
 const advisoryLock = (transaction, namespace, id) =>
   transaction.$executeRaw`SELECT pg_advisory_xact_lock(${namespace}, ${id})`;
 
+const sameTaskSet = (left, right) => {
+  if (left.length !== right.length) return false;
+  const expected = new Set(left.map((item) => item.maintenanceTaskId));
+  return right.every((item) => expected.has(item.maintenanceTaskId));
+};
+
+const transferFrozenExecutionTruth = async (plan, transaction) => {
+  const sourceBlocks = await transaction.maintenanceBlock.findMany({
+    where: {
+      planId: plan.sourcePlanId,
+      execution: { is: { status: { in: ["IN_PROGRESS", "COMPLETED"] } } },
+    },
+    include: {
+      execution: true,
+      tasks: { include: { execution: true }, orderBy: [{ maintenanceTaskId: "asc" }] },
+    },
+    orderBy: [{ id: "asc" }],
+  });
+  for (const sourceBlock of sourceBlocks) {
+    const targetBlock = plan.blocks.find((candidate) =>
+      candidate.sectionId === sourceBlock.sectionId &&
+      candidate.startTime.getTime() === sourceBlock.startTime.getTime() &&
+      candidate.endTime.getTime() === sourceBlock.endTime.getTime() &&
+      sameTaskSet(sourceBlock.tasks, candidate.tasks),
+    );
+    if (!targetBlock) {
+      throw conflictError(
+        "EXECUTION_STATE_TRANSFER_CONFLICT",
+        `Executing or completed block ${sourceBlock.blockId} was not preserved exactly in the replacement Plan`,
+      );
+    }
+    for (const sourceTask of sourceBlock.tasks) {
+      if (!sourceTask.execution) continue;
+      const targetTask = targetBlock.tasks.find(
+        (candidate) => candidate.maintenanceTaskId === sourceTask.maintenanceTaskId,
+      );
+      const moved = await transaction.taskExecution.updateMany({
+        where: { id: sourceTask.execution.id, blockTaskId: sourceTask.id },
+        data: { blockTaskId: targetTask.id },
+      });
+      if (moved.count !== 1) {
+        throw conflictError("EXECUTION_STATE_TRANSFER_CONFLICT", "Task execution changed while locking the replacement Plan");
+      }
+    }
+    const moved = await transaction.blockExecution.updateMany({
+      where: { id: sourceBlock.execution.id, blockId: sourceBlock.id },
+      data: { blockId: targetBlock.id },
+    });
+    if (moved.count !== 1) {
+      throw conflictError("EXECUTION_STATE_TRANSFER_CONFLICT", "Block execution changed while locking the replacement Plan");
+    }
+  }
+  return sourceBlocks.length;
+};
+
 const throwReadinessConflict = (plan, readiness) => {
   if (plan.status === "LOCKED") {
     throw conflictError("PLAN_ALREADY_LOCKED", "Plan is already locked");
@@ -44,6 +99,12 @@ const lockOnce = async (user, planId, remarks, client) =>
       if (initial.kind === "REPLAN" && initial.sourcePlanId) {
         await advisoryLock(transaction, 1803, initial.sourcePlanId);
         await advisoryLock(transaction, 1800, initial.sourcePlan.planningRunId);
+        const sourceBlockIds = await transaction.maintenanceBlock.findMany({
+          where: { planId: initial.sourcePlanId },
+          select: { id: true },
+          orderBy: [{ id: "asc" }],
+        });
+        for (const block of sourceBlockIds) await advisoryLock(transaction, 2100, block.id);
       }
       let plan = await loadPlanForLock(user, planId, { client: transaction });
 
@@ -66,7 +127,9 @@ const lockOnce = async (user, planId, remarks, client) =>
 
       let displacedTaskCount = 0;
       let newlyPlannedTaskCount = 0;
+      let transferredExecutionCount = 0;
       if (plan.kind === "REPLAN") {
+        transferredExecutionCount = await transferFrozenExecutionTruth(plan, transaction);
         const sourceTasks = await transaction.blockTask.findMany({
           where: { block: { is: { planId: plan.sourcePlanId } } },
           select: { maintenanceTaskId: true },
@@ -196,6 +259,7 @@ const lockOnce = async (user, planId, remarks, client) =>
             sourcePlanId: plan.sourcePlan?.planId ?? null,
             displacedTaskCount,
             newlyPlannedTaskCount,
+            transferredExecutionCount,
           },
         },
       });

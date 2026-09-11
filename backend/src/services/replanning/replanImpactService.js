@@ -139,7 +139,14 @@ export const analyzeReplanImpact = async (
   }
   const resolved = await resolveTrigger(user, sourcePlan, input, client);
   const pastBlocks = sourcePlan.blocks.filter((block) => block.endTime <= input.effectiveAt);
-  const futureBlocks = sourcePlan.blocks.filter((block) => block.endTime > input.effectiveAt);
+  const executionFixedBlocks = sourcePlan.blocks.filter((block) =>
+    ["IN_PROGRESS", "COMPLETED"].includes(block.execution?.status) ||
+    block.tasks.some((item) => ["IN_PROGRESS", "COMPLETED"].includes(item.maintenanceTask.status)),
+  );
+  const executionFixedIds = new Set(executionFixedBlocks.map((block) => block.id));
+  const futureBlocks = sourcePlan.blocks.filter((block) =>
+    block.endTime > input.effectiveAt && !executionFixedIds.has(block.id),
+  );
   const affectedBlocks = input.mode === "FULL_REMAINING_HORIZON"
     ? futureBlocks
     : futureBlocks.filter((block) => blockAffected(block, input, resolved));
@@ -154,6 +161,7 @@ export const analyzeReplanImpact = async (
   const affectedSectionIds = new Set(affectedBlocks.map((block) => block.sectionId));
   if (resolved.task) affectedSectionIds.add(resolved.task.sectionId);
   const relevantUnscheduled = sourcePlan.unscheduled.filter((item) =>
+    !["IN_PROGRESS", "COMPLETED"].includes(item.maintenanceTask.status) &&
     item.maintenanceTask.latestFinish > input.effectiveAt &&
     (input.mode === "FULL_REMAINING_HORIZON" || affectedSectionIds.has(item.maintenanceTask.sectionId)),
   );
@@ -170,6 +178,7 @@ export const analyzeReplanImpact = async (
     affectedResourceIds: [...affectedResourceIds].sort(),
     frozenBlockIds: frozenBlocks.map((block) => block.blockId),
     pastFixedBlockIds: pastBlocks.map((block) => block.blockId),
+    executionFixedBlockIds: executionFixedBlocks.map((block) => block.blockId),
     summary: {
       sourceBlockCount: sourcePlan.blocks.length,
       futureBlockCount: futureBlocks.length,
@@ -178,6 +187,7 @@ export const analyzeReplanImpact = async (
       affectedResourceCount: affectedResourceIds.size,
       frozenBlockCount: frozenBlocks.length,
       pastFixedBlockCount: pastBlocks.length,
+      executionFixedBlockCount: executionFixedBlocks.length,
     },
   };
   return {
@@ -186,6 +196,7 @@ export const analyzeReplanImpact = async (
     affectedBlocks,
     frozenBlocks,
     pastBlocks,
+    executionFixedBlocks,
     taskIds: [...affectedTaskIds].sort(),
     resolved,
   };

@@ -11,6 +11,7 @@ export const planLockInclude = {
       section: { include: { fromStation: true, toStation: true } },
       tasks: {
         include: {
+          execution: true,
           maintenanceTask: {
             include: {
               section: { include: { fromStation: true, toStation: true } },
@@ -127,7 +128,7 @@ const validateInternalData = (plan, checks, conflicts) => {
 
 const validateTasksAndResources = (plan, checks, conflicts) => {
   const permittedTaskStatuses = plan.kind === "REPLAN"
-    ? new Set(["PLANNED", "VALIDATED"])
+    ? new Set(["PLANNED", "VALIDATED", "IN_PROGRESS", "COMPLETED"])
     : new Set(["VALIDATED"]);
   const unavailable = plan.kind === "REPLAN" &&
     plan.resultReplanningRun?.triggerType === "RESOURCE_UNAVAILABLE"

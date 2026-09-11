@@ -10,6 +10,7 @@ import {
 } from "../controllers/planningController.js";
 import authenticate from "../middleware/authenticate.js";
 import authorizeRoles from "../middleware/authorizeRoles.js";
+import { getComparison } from "../controllers/kpiController.js";
 
 const router = express.Router();
 
@@ -20,6 +21,7 @@ router.post("/runs/:id/optimize", authorizeRoles("ADMIN", "CONTROLLER"), optimiz
 router.get("/runs/:id/baseline", authorizeRoles("ADMIN", "CONTROLLER"), getRunBaseline);
 router.get("/runs/:id/optimized", authorizeRoles("ADMIN", "CONTROLLER"), getRunOptimized);
 router.get("/runs/:id/operational-plan", authorizeRoles("ADMIN", "CONTROLLER"), getRunOperationalPlan);
+router.get("/runs/:id/comparison", authorizeRoles("ADMIN", "CONTROLLER"), getComparison);
 router.get("/runs/:id", authorizeRoles("ADMIN", "CONTROLLER"), getRun);
 
 export default router;

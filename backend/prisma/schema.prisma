@@ -662,8 +662,23 @@ model Plan {
   optimizationAttempt OptimizationAttempt?
   operationalForRun   PlanningRun?          @relation("OperationalPlan")
   auditEvents         PlanAuditEvent[]
+  kpiSnapshots        PlanKpiSnapshot[]
 
   @@unique([planningRunId, kind])
+}
+
+model PlanKpiSnapshot {
+  id                  Int      @id @default(autoincrement())
+  planId              Int
+  plan                Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  calculatorVersion   String
+  metrics             Json
+  departmentBreakdown Json?
+  sectionBreakdown    Json?
+  computedAt          DateTime @default(now())
+
+  @@unique([planId, calculatorVersion])
+  @@index([planId])
 }
 
 model PlanAuditEvent {

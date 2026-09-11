@@ -19,6 +19,7 @@ import blockAnalysisRoutes from "./routes/blockAnalysisRoutes.js";
 import planningRoutes from "./routes/planningRoutes.js";
 import planRoutes from "./routes/planRoutes.js";
 import blockRoutes from "./routes/blockRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -56,6 +57,7 @@ app.use("/api/v1/block-analysis", blockAnalysisRoutes);
 app.use("/api/v1/planning", planningRoutes);
 app.use("/api/v1/plans", planRoutes);
 app.use("/api/v1/blocks", blockRoutes);
+app.use("/api/v1/dashboard", dashboardRoutes);
 
 app.use((req,res) => {
     res.status(404).json({

@@ -9,7 +9,7 @@ import { Separator } from "../ui/separator";
 import PasswordInput from "./PasswordInput";
 import DepartmentCard from "./DepartmentCard";
 import { departments } from "../../data/departments";
-import { DEMO_CREDENTIALS } from "../../data/credentials";
+import { DEMO_ACCOUNTS } from "../../data/credentials";
 
 const LoginForm = () => {
   const navigate = useNavigate();
@@ -48,20 +48,38 @@ const LoginForm = () => {
       setIsAuthenticating(true);
       setToastMessage(null);
 
-      if (
-        employeeId.trim() === DEMO_CREDENTIALS.email &&
-        password === DEMO_CREDENTIALS.password
-      ) {
-        navigate("/dashboard", {
-          state: { department: selectedDepartment },
-        });
-      } else {
+      const enteredEmail = employeeId.trim().toLowerCase();
+
+      // Check if credentials match any registered demo account
+      const matchingAccount = DEMO_ACCOUNTS.find(
+        (account) =>
+          account.email.toLowerCase() === enteredEmail &&
+          account.password === password
+      );
+
+      if (!matchingAccount) {
         setToastMessage({
           type: "error",
           text: "Invalid email or password",
         });
         setIsAuthenticating(false);
+        return;
       }
+
+      // Selected department MUST match the credentials
+      if (selectedDepartment?.id !== matchingAccount.departmentId) {
+        setToastMessage({
+          type: "error",
+          text: "Selected department does not match your account.",
+        });
+        setIsAuthenticating(false);
+        return;
+      }
+
+      // Department matches credentials -> navigate to the corresponding department page
+      navigate(matchingAccount.path, {
+        state: { department: selectedDepartment },
+      });
     } else {
       if (!selectedDepartment && employeeId.trim() && password) {
         setToastMessage({

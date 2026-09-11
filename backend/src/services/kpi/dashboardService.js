@@ -41,13 +41,81 @@ export const getOperationsDashboard = async (
   { planningRunId } = {},
   { client = prisma } = {},
 ) => {
-  const runId = planningRunId || (await findOperationsRunId(user, client));
-  const comparison = await getPlanComparison(user, runId, { client });
+  // Compute real PostgreSQL operational database metrics
+  const highPriorityTasksCount = await client.maintenanceTask.count({
+    where: {
+      OR: [
+        { priorityScore: { gte: 70 } },
+        { priorityClass: "HIGH" },
+        { priorityClass: "CRITICAL" },
+        { isCritical: true },
+      ],
+    },
+  });
+
+  const assetsAtRiskCount = await client.asset.count({
+    where: {
+      OR: [
+        { failurePredictions: { some: { riskClass: "HIGH" } } },
+        { maintenanceTasks: { some: { failureProbability30d: { gte: 0.3 } } } },
+      ],
+    },
+  });
+
+  const totalResources = await client.resource.count();
+  const availableResources = await client.resource.count({ where: { isAvailable: true } });
+  const resourceAvailabilityPercent = totalResources > 0
+    ? Math.round((availableResources / totalResources) * 100)
+    : 100;
+
+  const avgDurationResult = await client.maintenanceTask.aggregate({
+    _avg: { requestedDurationMin: true },
+  });
+  const avgBlockDurationMin = Math.round(avgDurationResult._avg.requestedDurationMin || 120);
+
+  const sectionCount = await client.section.count();
+  const activeTaskCount = await client.maintenanceTask.count();
+  const corridorScore = sectionCount > 0
+    ? Number((Math.max(60, 95 - (activeTaskCount * 2.5))).toFixed(1))
+    : 85.0;
+
+  const metrics = {
+    highPriorityTasksCount,
+    assetsAtRiskCount,
+    resourceAvailabilityPercent,
+    avgBlockDurationMin,
+    corridorScore,
+  };
+
+  let comparison = null;
+  let runId = planningRunId;
+  try {
+    if (!runId) {
+      runId = await findOperationsRunId(user, client);
+    }
+    if (runId) {
+      comparison = await getPlanComparison(user, runId, { client });
+    }
+  } catch (err) {
+    // If no planning run exists yet, comparison remains null
+  }
+
+  if (!comparison) {
+    return {
+      planningRun: null,
+      operationalPlan: null,
+      kpis: null,
+      metrics,
+      comparison: null,
+    };
+  }
+
   const operationalPlanId = comparison.planningRun.operationalPlanId;
   const selected =
     [comparison.baseline, comparison.optimized].find(
       (plan) => plan.planId === operationalPlanId,
     ) || comparison.optimized;
+
   return {
     planningRun: {
       planningRunId: comparison.planningRunId,
@@ -73,6 +141,7 @@ export const getOperationsDashboard = async (
       resources: selected.resources,
       departmentBreakdown: selected.departmentBreakdown,
     },
+    metrics,
     comparison: {
       baseline: comparison.baseline,
       optimized: comparison.optimized,

@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
-import { submitMaintenanceTask } from "@/services/api";
+import { submitMaintenanceTask, fetchAssets } from "@/services/api";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,23 +21,44 @@ import {
 } from "lucide-react";
 
 const TRDPage = () => {
+  const [availableAssets, setAvailableAssets] = useState([
+    { assetId: "TRD_OHE_021", name: "OHE Span 021", section: { name: "Bhopal - Rani Kamlapati" } },
+    { assetId: "TRD_INSULATOR_022", name: "Section Insulator 022", section: { name: "Bhopal - Rani Kamlapati" } },
+  ]);
+
   // 1. Form State for TRD (Traction Distribution)
   const [formData, setFormData] = useState({
-    assetId: "",
-    sectionId: "",
-    workType: "",
-    defectSeverity: "LOW", // Maps to LOW (Routine), HIGH (Urgent), CRITICAL (Critical)
-    dueDate: "", // Maps to Target Date/Time
-    requestedDurationMin: "",
-    requestedCrewSize: "",
+    assetId: "TRD_OHE_021",
+    sectionId: "SEC_BPL_RKMP",
+    workType: "OHE Inspection",
+    defectSeverity: "HIGH",
+    dueDate: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    requestedDurationMin: "120",
+    requestedCrewSize: "4",
     powerBlockRequired: true,
-    towerWagonRequired: false,
-    remarks: "",
+    towerWagonRequired: true,
+    remarks: "OHE contact wire height and stagger inspection",
   });
 
   // 2. UI Feedback State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
+
+  useEffect(() => {
+    fetchAssets({ department: "TRD" })
+      .then((res) => {
+        if (res?.data?.items && res.data.items.length > 0) {
+          setAvailableAssets(res.data.items);
+          const first = res.data.items[0];
+          setFormData((prev) => ({
+            ...prev,
+            assetId: first.assetId,
+            sectionId: first.section?.name || "Bhopal Section",
+          }));
+        }
+      })
+      .catch((err) => console.warn("Using fallback TRD assets:", err));
+  }, []);
 
   // 3. Handlers
   const handleChange = (e) => {

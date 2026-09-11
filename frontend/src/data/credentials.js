@@ -2,26 +2,27 @@ export const DEMO_ACCOUNTS = [
   {
     departmentId: "engineering",
     departmentName: "Engineering",
-    email: "admin@railway.com",
-    password: "admin123",
+    email: "engineering.user@example.com",
+    password: "Demo@12345",
     path: "/engineering",
   },
   {
     departmentId: "trd",
     departmentName: "TRD",
-    email: "trd@railway.com",
-    password: "trd123",
+    email: "trd.user@example.com",
+    password: "Demo@12345",
     path: "/trd",
   },
   {
     departmentId: "st",
     departmentName: "S&T",
-    email: "snt@railway.com",
-    password: "snt123",
+    email: "st.user@example.com",
+    password: "Demo@12345",
     path: "/st",
   },
 ];
 
 export const DEMO_CREDENTIALS = DEMO_ACCOUNTS[0];
+
 
 

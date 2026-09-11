@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
-import { submitMaintenanceTask } from "@/services/api";
+import { submitMaintenanceTask, fetchAssets } from "@/services/api";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -25,12 +25,6 @@ import {
   ArrowUpDown 
 } from "lucide-react";
 
-const sectionMap = {
-  "TRK-1049-A": "SEC-ALPHA-NW",
-  "SWT-992-B": "SEC-JUNCTION-02",
-  "BRG-400-X": "SEC-BRIDGE-MAIN",
-};
-
 const engineeringSteps = [
   { title: "Form Input", icon: FileText },
   { title: "Task Created", icon: Settings2 },
@@ -40,19 +34,25 @@ const engineeringSteps = [
 ];
 
 const EngineeringPage = () => {
+  const [availableAssets, setAvailableAssets] = useState([
+    { assetId: "ENG_TRACK_001", name: "Bhopal Main Line Track", section: { name: "Bhopal - Rani Kamlapati" } },
+    { assetId: "ENG_TURNOUT_002", name: "Bhopal Yard Turnout 002", section: { name: "Bhopal - Rani Kamlapati" } },
+    { assetId: "ENG_BRIDGE_003", name: "Vidisha Route Bridge 003", section: { name: "Bhopal - Vidisha" } },
+  ]);
+
   // 1. Form State
   const [formData, setFormData] = useState({
-    assetId: "",
-    sectionId: "",
+    assetId: "ENG_TRACK_001",
+    sectionId: "SEC_BPL_RKMP",
     workType: "Track Tamping",
-    defectSeverity: "MEDIUM", // LOW, MEDIUM, HIGH, CRITICAL
-    dueDate: "",
-    earlyStart: "",
-    lateFinish: "",
+    defectSeverity: "MEDIUM",
+    dueDate: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+    earlyStart: "01:00",
+    lateFinish: "05:00",
     duration: "120",
     crewSize: "4",
     machineReq: true,
-    remarks: "",
+    remarks: "Routine high-speed track tamping and alignment maintenance",
   });
 
   // 2. UI & Stepper State
@@ -60,17 +60,34 @@ const EngineeringPage = () => {
   const [statusMsg, setStatusMsg] = useState(null);
   const [currentStep, setCurrentStep] = useState(1);
 
+  useEffect(() => {
+    fetchAssets({ department: "ENGINEERING" })
+      .then((res) => {
+        if (res?.data?.items && res.data.items.length > 0) {
+          setAvailableAssets(res.data.items);
+          const first = res.data.items[0];
+          setFormData((prev) => ({
+            ...prev,
+            assetId: first.assetId,
+            sectionId: first.section?.name || "Bhopal Section",
+          }));
+        }
+      })
+      .catch((err) => console.warn("Using fallback engineering assets:", err));
+  }, []);
+
   // 3. Handlers
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleAssetChange = (selectedAsset) => {
+  const handleAssetChange = (selectedAssetId) => {
+    const found = availableAssets.find((a) => a.assetId === selectedAssetId);
     setFormData((prev) => ({
       ...prev,
-      assetId: selectedAsset,
-      sectionId: sectionMap[selectedAsset] || "Awaiting Asset Selection...",
+      assetId: selectedAssetId,
+      sectionId: found?.section?.name || found?.sectionId || "Bhopal Section",
     }));
   };
 
@@ -94,23 +111,24 @@ const EngineeringPage = () => {
     setCurrentStep(1);
 
     // Build the AI/Backend payload exactly as required
+    const targetDateStr = formData.dueDate || "2026-09-02";
+    const startTimeStr = formData.earlyStart || "01:00";
+    const finishTimeStr = formData.lateFinish || "05:00";
+
+    const earliestStartIso = new Date(`${targetDateStr}T${startTimeStr}:00+05:30`).toISOString();
+    const latestFinishIso = new Date(`${targetDateStr}T${finishTimeStr}:00+05:30`).toISOString();
+    const dueDateIso = new Date(`${targetDateStr}T23:59:00+05:30`).toISOString();
+
     const payload = {
       assetId: formData.assetId,
-      sectionId: formData.sectionId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate,
-      earliestStart:
-        formData.dueDate && formData.earlyStart
-          ? new Date(`${formData.dueDate}T${formData.earlyStart}`).toISOString()
-          : new Date().toISOString(),
-      latestFinish:
-        formData.dueDate && formData.lateFinish
-          ? new Date(`${formData.dueDate}T${formData.lateFinish}`).toISOString()
-          : new Date().toISOString(),
-      requestedDurationMin: parseInt(formData.duration, 10) || 0,
-      requestedCrewSize: parseInt(formData.crewSize, 10) || 0,
-      machineRequired: formData.machineReq,
+      dueDate: dueDateIso,
+      earliestStart: earliestStartIso,
+      latestFinish: latestFinishIso,
+      requestedDurationMin: parseInt(formData.duration, 10) || 120,
+      requestedCrewSize: parseInt(formData.crewSize, 10) || 4,
+      machineRequired: formData.machineReq ? "Tamping Machine TM_01" : null,
       remarks: formData.remarks,
     };
 
@@ -189,15 +207,11 @@ const EngineeringPage = () => {
                       <SelectValue placeholder="Search & Select Asset..." />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="TRK-1049-A">
-                        TRK-1049-A (Mainline Alpha)
-                      </SelectItem>
-                      <SelectItem value="SWT-992-B">
-                        SWT-992-B (Switch Junction B)
-                      </SelectItem>
-                      <SelectItem value="BRG-400-X">
-                        BRG-400-X (Steel Truss Bridge)
-                      </SelectItem>
+                      {availableAssets.map((asset) => (
+                        <SelectItem key={asset.assetId} value={asset.assetId}>
+                          {asset.assetId} - {asset.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

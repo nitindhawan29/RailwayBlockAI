@@ -11,6 +11,8 @@ import DepartmentCard from "./DepartmentCard";
 import { departments } from "../../data/departments";
 import { DEMO_ACCOUNTS } from "../../data/credentials";
 
+import { loginUser } from "../../services/api";
+
 const LoginForm = () => {
   const navigate = useNavigate();
 
@@ -35,13 +37,11 @@ const LoginForm = () => {
     if (!employeeId.trim())
       newErrors.employeeId = "Employee ID or Email is required";
     if (!password) newErrors.password = "Password is required";
-    if (!selectedDepartment)
-      newErrors.department = "Please select a department";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (validateForm()) {
@@ -50,42 +50,44 @@ const LoginForm = () => {
 
       const enteredEmail = employeeId.trim().toLowerCase();
 
-      // Check if credentials match any registered demo account
-      const matchingAccount = DEMO_ACCOUNTS.find(
-        (account) =>
-          account.email.toLowerCase() === enteredEmail &&
-          account.password === password
-      );
+      try {
+        const response = await loginUser(enteredEmail, password);
+        const user = response?.data?.user;
 
-      if (!matchingAccount) {
+        if (user) {
+          localStorage.setItem("user", JSON.stringify(user));
+          
+          let targetPath = "/dashboard";
+          if (user.role === "DEPARTMENT_USER") {
+            const deptLower = (user.department || "").toLowerCase();
+            if (deptLower === "engineering") targetPath = "/engineering";
+            else if (deptLower === "st") targetPath = "/st";
+            else if (deptLower === "trd") targetPath = "/trd";
+          } else if (selectedDepartment?.path) {
+            targetPath = selectedDepartment.path;
+          }
+
+          setToastMessage({
+            type: "success",
+            text: `Welcome back, ${user.name} (${user.role})! Redirecting...`,
+          });
+
+          setTimeout(() => {
+            navigate(targetPath, { state: { user, department: selectedDepartment } });
+          }, 600);
+        } else {
+          throw new Error("Invalid response format from server");
+        }
+      } catch (error) {
+        console.error("Authentication error:", error);
+        const errMsg =
+          error?.response?.data?.message || "Invalid email or password";
         setToastMessage({
           type: "error",
-          text: "Invalid email or password",
+          text: errMsg,
         });
+      } finally {
         setIsAuthenticating(false);
-        return;
-      }
-
-      // Selected department MUST match the credentials
-      if (selectedDepartment?.id !== matchingAccount.departmentId) {
-        setToastMessage({
-          type: "error",
-          text: "Selected department does not match your account.",
-        });
-        setIsAuthenticating(false);
-        return;
-      }
-
-      // Department matches credentials -> navigate to the corresponding department page
-      navigate(matchingAccount.path, {
-        state: { department: selectedDepartment },
-      });
-    } else {
-      if (!selectedDepartment && employeeId.trim() && password) {
-        setToastMessage({
-          type: "error",
-          text: "Please select a department",
-        });
       }
     }
   };

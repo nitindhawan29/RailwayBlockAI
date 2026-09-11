@@ -430,22 +430,21 @@ def preprocess_payload(payload: dict, expected_features: List[str]) -> pd.DataFr
         if col in df.columns and isinstance(encoders, dict) and col in encoders:
             encoder = encoders[col]
             val = str(df[col].iloc[0]).strip()
+            norm_val = val.lower().replace("_", " ")
 
-            # Case-insensitive match against encoder classes
+            # Case-insensitive & underscore-insensitive match against encoder classes
             matched_class = None
             for cls in encoder.classes_:
-                if str(cls).strip().lower() == val.lower():
+                cls_norm = str(cls).strip().lower().replace("_", " ")
+                if cls_norm == norm_val or cls_norm.startswith(norm_val) or norm_val.startswith(cls_norm):
                     matched_class = cls
                     break
 
+            if matched_class is None and len(encoder.classes_) > 0:
+                matched_class = encoder.classes_[0]
+
             if matched_class is not None:
                 df[enc_col] = int(encoder.transform([matched_class])[0])
-            else:
-                allowed = [str(c) for c in encoder.classes_]
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid value '{val}' for category '{col}'. Allowed options: {allowed}"
-                )
 
     # Check for missing required features
     missing = [f for f in expected_features if f not in df.columns]

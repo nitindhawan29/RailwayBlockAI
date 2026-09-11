@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
-import { submitMaintenanceTask } from "@/services/api";
+import { submitMaintenanceTask, fetchAssets } from "@/services/api";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,22 +21,43 @@ import {
 } from "lucide-react";
 
 const STPage = () => {
+  const [availableAssets, setAvailableAssets] = useState([
+    { assetId: "ST_SIGNAL_014", name: "Automatic Signal 014", section: { name: "Bhopal - Rani Kamlapati" } },
+    { assetId: "ST_POINT_MACHINE_015", name: "Point Machine 015", section: { name: "Bhopal - Rani Kamlapati" } },
+  ]);
+
   // 1. State for S&T Form Data
   const [formData, setFormData] = useState({
-    assetId: "",
-    sectionId: "",
-    workType: "",
-    defectSeverity: "MEDIUM", // Maps to MED, HIGH, CRITICAL in the UI
-    dueDate: "", // Maps to Start Date/Time
-    requestedDurationMin: "",
-    requestedCrewSize: "",
-    disconnectionRequired: false,
-    remarks: "",
+    assetId: "ST_SIGNAL_014",
+    sectionId: "SEC_BPL_RKMP",
+    workType: "Signal Maintenance",
+    defectSeverity: "HIGH",
+    dueDate: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    requestedDurationMin: "90",
+    requestedCrewSize: "3",
+    disconnectionRequired: true,
+    remarks: "Signal interlocking validation and track circuit calibration",
   });
 
   // 2. UI Feedback State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
+
+  useEffect(() => {
+    fetchAssets({ department: "ST" })
+      .then((res) => {
+        if (res?.data?.items && res.data.items.length > 0) {
+          setAvailableAssets(res.data.items);
+          const first = res.data.items[0];
+          setFormData((prev) => ({
+            ...prev,
+            assetId: first.assetId,
+            sectionId: first.section?.name || "Bhopal Section",
+          }));
+        }
+      })
+      .catch((err) => console.warn("Using fallback ST assets:", err));
+  }, []);
 
   // 3. Handlers
   const handleChange = (e) => {

@@ -64,6 +64,7 @@ const taskInclude = {
   cancelledBy: {
     select: safeUserSelect,
   },
+  predictions: latestPredictionQuery,
 };
 
 const taskDetailInclude = {

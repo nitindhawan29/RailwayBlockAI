@@ -1,0 +1,103 @@
+================================================================================
+                       RAILWAY BLOCK AI - PICKLE MODELS INFO
+================================================================================
+
+This file documents the 15 pickle (.pkl) files located in the 'models/' directory.
+Each machine learning component utilizes a matching model pickle and a features
+list pickle to ensure correct data preprocessing and inference alignment.
+
+--------------------------------------------------------------------------------
+1. MODEL 1: PRIORITY ENGINE (Task/Train Priority Prediction)
+--------------------------------------------------------------------------------
+* Model File:    priority_model.pkl
+* Feature File:  priority_features.pkl
+* Algorithm:     XGBoost Regressor (XGBRegressor)
+* Task Type:     Regression (predicts a priority score from 0 to 100)
+* Target Var:    priority_score
+* Features:      'department_encoded', 'work_type_encoded', 'defect_severity_encoded',
+                 'overdue_days', 'days_since_last_maintenance', 'traffic_load',
+                 'length_km', 'line_type_encoded', 'electrified_encoded',
+                 'tower_wagon_required'
+
+--------------------------------------------------------------------------------
+2. MODEL 2: ASSET FAILURE RISK (30-day Block Risk Prediction)
+--------------------------------------------------------------------------------
+* Model File:    failure_risk_model.pkl
+* Feature File:  failure_risk_features.pkl
+* Algorithm:     Random Forest Classifier (RandomForestClassifier)
+* Task Type:     Binary Classification (0 = Low Risk, 1 = High Risk)
+* Target Var:    failure_target
+* Features:      'department_encoded', 'defect_severity_encoded', 'asset_age',
+                 'days_since_last_maintenance', 'failure_count_30d',
+                 'failure_count_180d', 'repeated_defect_count', 'inspection_score',
+                 'codal_life_remaining', 'traffic_load', 'section_criticality_encoded'
+
+--------------------------------------------------------------------------------
+3. MODEL 3: CORRIDOR CANDIDATE WINDOW ENGINE (Capacity/Availability Index)
+--------------------------------------------------------------------------------
+* Model File:    corridor_model.pkl
+* Feature File:  corridor_features.pkl
+* Algorithm:     Gradient Boosting Regressor (GradientBoostingRegressor)
+* Task Type:     Regression (predicts corridor_availability_score)
+* Target Var:    corridor_availability_score
+* Features:      'pass_count', 'freight_count', 'avg_pass_occ', 'avg_freight_occ',
+                 'length_km', 'line_type_num', 'electrified_num',
+                 'block_duration_min', 'total_trains', 'total_occ', 'daily_occ',
+                 'density'
+
+--------------------------------------------------------------------------------
+4. MODEL 4: RESOURCE MATCHING (Resource Availability & Skill Matching)
+--------------------------------------------------------------------------------
+* Model File:    resource_model.pkl
+* Feature File:  resource_features.pkl
+* Algorithm:     Random Forest Classifier (RandomForestClassifier)
+* Task Type:     Binary Classification (0 = Unavailable/Unmatched, 1 = Available/Matched)
+* Target Var:    available (derived from availability_status)
+* Features:      'resource_type_encoded', 'skills_encoded', 'working_hours_encoded',
+                 'base_station_encoded', 'current_location_encoded', 'capacity'
+
+--------------------------------------------------------------------------------
+5. MODEL 5: BLOCK DURATION PREDICTION (Actual Block Work Duration)
+--------------------------------------------------------------------------------
+* Model File:    duration_model.pkl
+* Feature File:  duration_features.pkl
+* Algorithm:     XGBoost Regressor (XGBRegressor)
+* Task Type:     Regression (predicts block duration in minutes)
+* Target Var:    actual_duration_min
+* Features:      'department_encoded', 'requested_duration_min', 'previous_condition_poor',
+                 'crew_size', 'number_of_tasks', 'time_of_day',
+                 'historical_productivity', 'length_km', 'line_type_encoded',
+                 'electrified_encoded'
+
+--------------------------------------------------------------------------------
+6. MODEL 6: BLOCK OVERRUN PREDICTION (Block Duration Delay/Overrun Risk)
+--------------------------------------------------------------------------------
+* Model File:    overrun_model.pkl
+* Feature File:  overrun_features.pkl
+* Algorithm:     Gradient Boosting Classifier (GradientBoostingClassifier)
+* Task Type:     Binary Classification (0 = No Overrun, 1 = Overruns requested time)
+* Target Var:    block_overrun
+* Features:      'department_encoded', 'requested_duration_min', 'previous_condition_poor',
+                 'crew_size', 'number_of_tasks', 'time_of_day',
+                 'historical_productivity', 'length_km', 'line_type_encoded',
+                 'electrified_encoded'
+
+--------------------------------------------------------------------------------
+7. SHARED DATA ARTIFACTS AND ENCODERS
+--------------------------------------------------------------------------------
+* label_encoders.pkl:
+  Pickled Python dictionary containing Scikit-learn LabelEncoder objects for
+  transforming categorical strings into numerical categories during training/inference.
+  Encodes: 'department', 'work_type', 'defect_severity', 'section_criticality',
+           'line_type', 'electrified', 'resource_type', 'skills', 'working_hours',
+           'base_station', 'current_location'.
+
+* sections_df.pkl:
+  Pickled Pandas DataFrame storing definitions of railway track sections.
+  Columns: 'section_id', 'from_station', 'to_station', 'line_type', 'electrified',
+           'length_km'.
+
+* section_traffic.pkl:
+  Pickled Pandas DataFrame mapping track section IDs to aggregated passenger
+  and freight train traffic stats (train counts, historical block occupancy, etc.).
+================================================================================

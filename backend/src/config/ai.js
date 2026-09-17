@@ -40,7 +40,9 @@ const parseTimeout = (value) => {
 };
 
 export const getAiConfig = (environment = process.env) => ({
-  serviceUrl: parseServiceUrl(environment.AI_SERVICE_URL),
+  serviceUrl: parseServiceUrl(
+    environment.AI_SERVICE_URL || environment.ML_ORCHESTRATOR_BASE_URL,
+  ),
   timeoutMs: parseTimeout(environment.AI_REQUEST_TIMEOUT_MS),
 });
 

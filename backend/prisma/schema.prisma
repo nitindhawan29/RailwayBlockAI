@@ -116,6 +116,19 @@ enum ImportStatus {
   FAILED
 }
 
+enum PlanningRunStatus {
+  RUNNING
+  SUCCESS
+  NO_FEASIBLE_SOLUTION
+  FAILED
+}
+
+enum PlanningResourceRole {
+  CREW
+  MACHINE
+  TOWER_WAGON
+}
+
 model SystemHealth {
   id        Int      @id @default(autoincrement())
   message   String
@@ -138,6 +151,7 @@ model User {
   requestedMaintenanceTasks MaintenanceTask[] @relation("RequestedMaintenanceTasks")
   validatedMaintenanceTasks MaintenanceTask[] @relation("ValidatedMaintenanceTasks")
   cancelledMaintenanceTasks MaintenanceTask[] @relation("CancelledMaintenanceTasks")
+  planningRuns              PlanningRun[]
 }
 
 model Station {
@@ -173,6 +187,7 @@ model Section {
   trainMovements   TrainMovement[]
   freightForecasts FreightForecast[]
   historicalBlocks HistoricalBlock[]
+  plannedBlocks    PlannedBlock[]
 
   @@unique([fromStationId, toStationId])
 }
@@ -234,6 +249,9 @@ model MaintenanceTask {
   cancellationReason    String?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
+
+  plannedBlockTasks          PlannedBlockTask[]
+  planningUnscheduledResults PlanningUnscheduledTask[]
 }
 
 model TrainMovement {
@@ -293,6 +311,7 @@ model Resource {
   isActive         Boolean                @default(true)
   source           ResourceSource         @default(MANUAL)
   availability     ResourceAvailability[]
+  plannedAssignments PlannedResourceAssignment[]
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
 
@@ -369,4 +388,90 @@ model HistoricalBlock {
 
   @@index([sectionId, blockDate])
   @@index([department])
+}
+
+model PlanningRun {
+  id               Int               @id @default(autoincrement())
+  requestId        String            @unique @db.Uuid
+  planId           String?           @unique @db.Uuid
+  status           PlanningRunStatus @default(RUNNING)
+  planningStart    DateTime
+  planningEnd      DateTime
+  division         String
+  zone             String
+  requestedByUserId Int
+  requestedBy      User              @relation(fields: [requestedByUserId], references: [id])
+  generatedAt      DateTime?
+  failureCode      String?
+  failureMessage   String?
+  requestSnapshot  Json
+  responseSnapshot Json?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  blocks           PlannedBlock[]
+  unscheduledTasks PlanningUnscheduledTask[]
+
+  @@index([status, createdAt])
+  @@index([division, zone, createdAt])
+  @@index([requestedByUserId, createdAt])
+}
+
+model PlannedBlock {
+  id                   Int      @id @default(autoincrement())
+  blockId              String   @unique @db.Uuid
+  planningRunId        Int
+  planningRun          PlanningRun @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  sectionId            Int
+  section              Section  @relation(fields: [sectionId], references: [id])
+  startTime            DateTime
+  endTime              DateTime
+  durationMin          Int
+  trafficBlockRequired Boolean
+  disconnectionRequired Boolean
+  powerBlockRequired   Boolean
+  affectedTraffic      Json
+  createdAt            DateTime @default(now())
+
+  tasks                PlannedBlockTask[]
+  resourceAssignments  PlannedResourceAssignment[]
+
+  @@index([planningRunId])
+  @@index([sectionId, startTime, endTime])
+}
+
+model PlannedBlockTask {
+  plannedBlockId   Int
+  plannedBlock     PlannedBlock   @relation(fields: [plannedBlockId], references: [id], onDelete: Cascade)
+  maintenanceTaskId Int
+  maintenanceTask  MaintenanceTask @relation(fields: [maintenanceTaskId], references: [id])
+
+  @@id([plannedBlockId, maintenanceTaskId])
+  @@index([maintenanceTaskId])
+}
+
+model PlannedResourceAssignment {
+  id             Int                  @id @default(autoincrement())
+  plannedBlockId Int
+  plannedBlock   PlannedBlock         @relation(fields: [plannedBlockId], references: [id], onDelete: Cascade)
+  resourceId     Int
+  resource       Resource             @relation(fields: [resourceId], references: [id])
+  role           PlanningResourceRole
+  units          Int
+
+  @@unique([plannedBlockId, resourceId, role])
+  @@index([resourceId])
+}
+
+model PlanningUnscheduledTask {
+  id                Int             @id @default(autoincrement())
+  planningRunId     Int
+  planningRun       PlanningRun     @relation(fields: [planningRunId], references: [id], onDelete: Cascade)
+  maintenanceTaskId Int
+  maintenanceTask   MaintenanceTask @relation(fields: [maintenanceTaskId], references: [id])
+  reasonCode        String
+  message           String
+
+  @@unique([planningRunId, maintenanceTaskId])
+  @@index([maintenanceTaskId])
 }

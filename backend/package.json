@@ -17,7 +17,8 @@
     "data:import": "node scripts/importPrototypeData.js",
     "data:verify": "node scripts/verifyImportedData.js",
     "verify:stage9": "node scripts/verifyStage9.js",
-    "verify:stage10": "node scripts/verifyStage10.js"
+    "verify:stage10": "node scripts/verifyStage10.js",
+    "verify:orchestrator": "node scripts/verifyOrchestratorContractV1.js"
   },
   "keywords": [],
   "author": "",

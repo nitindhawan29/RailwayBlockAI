@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  /* Railway theme CSS background patterns */
+  .bg-railway-pattern {
+    background-image:
+      radial-gradient(
+        circle at 20% 20%,
+        rgba(59, 130, 246, 0.08) 0%,
+        transparent 40%
+      ),
+      radial-gradient(
+        circle at 80% 80%,
+        rgba(56, 189, 248, 0.06) 0%,
+        transparent 40%
+      ),
+      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      100% 100%,
+      32px 32px,
+      32px 32px;
+  }
+
+  .bg-warm-pattern {
+    background-image:
+      radial-gradient(
+        circle at 90% 10%,
+        rgba(59, 130, 246, 0.04) 0%,
+        transparent 50%
+      ),
+      radial-gradient(
+        circle at 10% 90%,
+        rgba(30, 58, 138, 0.03) 0%,
+        transparent 50%
+      );
+  }
+
+  .railway-glass {
+    background: rgba(15, 23, 42, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.18);
+  }
+
+  .bg-grid-pattern {
+    background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* ADDED FOR DASHBOARD: Custom Shadows & Borders */
+  .shadow-ambient {
+    box-shadow: 0 4px 8px rgba(15, 23, 42, 0.04);
+  }
+
+  .shadow-elevated {
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.1);
+  }
+
+  .border-subtle {
+    border-color: #E2E8F0;
+  }
+}
+
+/* Custom scrollbars (Kept your original design!) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F0F9FF;
+}
+::-webkit-scrollbar-thumb {
+  background: #1E3A8A;
+  border-radius: 4px;
+}
+/* Added a smooth hover effect for the scrollbar thumb */
+::-webkit-scrollbar-thumb:hover {
+  background: #2563EB;
+}
+
+/* ADDED: Stitch AI Custom Toggle Switch Styles */
+.toggle-checkbox:checked {
+  right: 0;
+  border-color: #2563EB;
+}
+.toggle-checkbox:checked + .toggle-label {
+  background-color: #3B82F6;
+}
+
+/* ADDED: Global blue text selection */
+::selection {
+  background-color: #38BDF8; /* Cyan/Blue highlight */
+  color: #0F172A; /* Dark slate text for contrast */
+}
+::-moz-selection {
+  background-color: #38BDF8;
+  color: #0F172A;
+}

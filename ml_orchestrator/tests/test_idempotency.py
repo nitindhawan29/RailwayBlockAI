@@ -34,15 +34,82 @@ def _post(client, auth_headers, body: dict):
     )
 
 
-# ── Duplicate complete request ─────────────────────────────────────────────────
+# ── Frozen V1 Idempotency Contract — 3 Explicit Paths ──────────────────────────
 
-def test_same_payload_returns_200_twice(client, auth_headers):
-    """Identical payload sent twice: both return 200."""
+def test_idempotency_same_request_completed_returns_cached_200(client, auth_headers):
+    """
+    State 1: Same requestId + same request + completed
+    → returns the exact same cached result (HTTP 200).
+    """
     body = _make_request()
     resp1 = _post(client, auth_headers, body)
-    resp2 = _post(client, auth_headers, body)
     assert resp1.status_code == 200, resp1.text[:200]
+    data1 = resp1.json()
+
+    resp2 = _post(client, auth_headers, body)
     assert resp2.status_code == 200, resp2.text[:200]
+    data2 = resp2.json()
+
+    assert data1["requestId"] == data2["requestId"] == body["requestId"]
+    assert data1.get("metadata", {}).get("inputDigestSha256") == data2.get("metadata", {}).get("inputDigestSha256")
+
+
+def test_idempotency_same_request_in_progress_returns_409_request_in_progress(client, auth_headers):
+    """
+    State 2: Same requestId + same request + still running
+    → returns HTTP 409 REQUEST_IN_PROGRESS with Retry-After header.
+    """
+    import json
+    from app.orchestrator.orchestrator import _CacheEntry, _STATUS_IN_PROGRESS
+
+    body = _make_request()
+    raw_bytes = json.dumps(body).encode("utf-8")
+
+    orchestrator = client.app.state.orchestrator
+    digest = orchestrator.compute_digest(raw_bytes)
+
+    # Populate cache as IN_PROGRESS
+    orchestrator._cache[body["requestId"]] = _CacheEntry(
+        digest=digest,
+        status=_STATUS_IN_PROGRESS,
+        expires_at=9999999999.0,
+    )
+
+    try:
+        resp = client.post(
+            "/api/v1/orchestrate",
+            content=raw_bytes,
+            headers={**auth_headers, "X-Request-Id": body["requestId"]},
+        )
+        assert resp.status_code == 409, f"Expected 409, got {resp.status_code}: {resp.text[:200]}"
+        data = resp.json()
+        assert data["status"] == "ERROR"
+        assert data["error"]["code"] == "REQUEST_IN_PROGRESS"
+        assert data["error"]["retryable"] is True
+        assert resp.headers.get("Retry-After") == "5"
+    finally:
+        orchestrator._cache.pop(body["requestId"], None)
+
+
+def test_idempotency_same_request_id_different_payload_returns_409_conflict(client, auth_headers):
+    """
+    State 3: Same requestId + different payload
+    → returns HTTP 409 REQUEST_ID_CONFLICT.
+    """
+    shared_id = str(uuid.uuid4())
+    body1 = _make_request(shared_id)
+    body2 = _make_request(shared_id)
+    body2["planningContext"]["division"] = "Nagpur"
+
+    resp1 = _post(client, auth_headers, body1)
+    assert resp1.status_code == 200, f"First call failed: {resp1.text[:200]}"
+
+    resp2 = _post(client, auth_headers, body2)
+    assert resp2.status_code == 409, f"Expected 409, got {resp2.status_code}: {resp2.text[:200]}"
+    data2 = resp2.json()
+    assert data2["status"] == "ERROR"
+    assert data2["error"]["code"] == "REQUEST_ID_CONFLICT"
+    assert data2["error"]["retryable"] is False
 
 
 def test_same_payload_returns_same_digest(client, auth_headers):
@@ -52,6 +119,7 @@ def test_same_payload_returns_same_digest(client, auth_headers):
     data2 = _post(client, auth_headers, body).json()
     assert data1.get("metadata", {}).get("inputDigestSha256") == \
            data2.get("metadata", {}).get("inputDigestSha256")
+
 
 
 def test_same_payload_request_id_echoed_both_times(client, auth_headers):

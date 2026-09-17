@@ -1,10 +1,12 @@
-# 🚀 ML Model Serving Microservice — Backend Handoff Guide
+# ⚠️ DEPRECATED / LEGACY - NOT USED FOR BACKEND INTEGRATION
 
-This repository contains a production-ready **FastAPI** microservice packaged with **Docker** for serving **6 Machine Learning models** (backed by 15 `.pkl` asset files including models, feature lists, label encoders, and lookup datasets).
-
-The microservice automatically pre-loads all 15 `.pkl` files **once** into memory at application startup using FastAPI's async `lifespan` context manager, ensuring zero per-request file loading overhead and maximum inference throughput.
+> **IMPORTANT**: This directory (`ml_service/`) is legacy/deprecated and **NOT** used for backend integration.
+> The single authoritative runtime path is **`ml_orchestrator/`**, which directly loads all 15 trained ML artifacts (Models 1–6) and Google OR-Tools CP-SAT solver.
+> Do NOT use `ml_service/` during backend integration.
 
 ---
+
+# 🚀 ML Model Serving Microservice — Legacy Reference
 
 ## 📁 Directory Structure
 

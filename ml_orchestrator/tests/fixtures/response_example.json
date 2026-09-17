@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0",
+  "requestId": "7d57c6a2-45fb-4d18-8eb1-7dfe424698c4",
+  "status": "SUCCESS",
+  "generatedAt": "2026-09-17T14:46:20.199Z",
+  "planId": "1b59355b-2914-4048-ad6b-f348c883e2d7",
+  "summary": {
+    "planningWindow": {
+      "start": "2026-09-01T20:00:00+05:30",
+      "end": "2026-09-03T06:00:00+05:30"
+    },
+    "totalMaintenanceTasks": 3,
+    "scheduledMaintenanceTasks": 3,
+    "unscheduledMaintenanceTasks": 0,
+    "recommendedBlockCount": 1,
+    "totalBlockMinutes": 210
+  },
+  "recommendedBlocks": [
+    {
+      "blockId": "f7bd78fb-d0d4-495d-bf43-88556d7ebd7d",
+      "sectionId": 1,
+      "startTime": "2026-09-01T22:00:00.000+05:30",
+      "endTime": "2026-09-02T01:30:00.000+05:30",
+      "durationMin": 210,
+      "maintenanceTaskIds": [
+        "TASK_ENG_001",
+        "TASK_ST_001",
+        "TASK_TRD_001"
+      ],
+      "resourceAssignments": [
+        {
+          "resourceId": "TAMPER_001",
+          "role": "MACHINE",
+          "units": 1
+        },
+        {
+          "resourceId": "TW_001",
+          "role": "TOWER_WAGON",
+          "units": 1
+        }
+      ],
+      "requirements": {
+        "trafficBlockRequired": true,
+        "disconnectionRequired": true,
+        "powerBlockRequired": true
+      },
+      "affectedTraffic": {
+        "trainMovementIds": [
+          "MOV_12155_001"
+        ],
+        "freightForecastIds": [
+          "FRC_G123_001"
+        ],
+        "estimatedDelayMinutes": 22
+      }
+    }
+  ],
+  "unscheduledTasks": [],
+  "kpis": {
+    "taskCoveragePct": 100.0,
+    "totalBlockMinutes": 210,
+    "resourceAssignments": 2,
+    "affectedTrainCount": 1,
+    "affectedFreightCount": 1,
+    "estimatedDelayMinutes": 22
+  },
+  "optimizer": {
+    "solver": "CP-SAT",
+    "status": "OPTIMAL",
+    "solveDurationMs": 78,
+    "objectiveValue": 100.0,
+    "bestBound": 100.0,
+    "gapPercent": 0.0
+  },
+  "components": [
+    {
+      "name": "MODEL_1",
+      "status": "SUCCEEDED",
+      "durationMs": 31,
+      "version": "priority-v1"
+    },
+    {
+      "name": "MODEL_2",
+      "status": "SUCCEEDED",
+      "durationMs": 375,
+      "version": "failure-risk-v1"
+    },
+    {
+      "name": "MODEL_3",
+      "status": "SUCCEEDED",
+      "durationMs": 15,
+      "version": "corridor-v1"
+    },
+    {
+      "name": "MODEL_4",
+      "status": "SUCCEEDED",
+      "durationMs": 281,
+      "version": "resource-v1"
+    },
+    {
+      "name": "MODEL_5",
+      "status": "SUCCEEDED",
+      "durationMs": 30,
+      "version": "duration-v1"
+    },
+    {
+      "name": "MODEL_6",
+      "status": "SUCCEEDED",
+      "durationMs": 15,
+      "version": "overrun-v1"
+    },
+    {
+      "name": "CP_SAT",
+      "status": "SUCCEEDED",
+      "durationMs": 78,
+      "version": "ortools-9.x"
+    }
+  ],
+  "warnings": [],
+  "metadata": {
+    "orchestratorVersion": "1.0.0",
+    "inputDigestSha256": "fb6c232e09c330f021420ad44076950ef6964aa5872ca0338d64c4172a09537a",
+    "attempt": 1
+  }
+}

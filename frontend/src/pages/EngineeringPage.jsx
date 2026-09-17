@@ -144,7 +144,7 @@ const EngineeringPage = () => {
 
   return (
     <SideBarLayout departmentName="ENGINEERING">
-      <div className="w-full flex flex-col gap-6">
+      <div className="w-full flex flex-col gap-6 shrink-0">
         {/* Page Header */}
         <div className="mb-2">
           <h2 className="text-3xl md:text-[32px] font-bold text-on-surface mb-1 tracking-tight">
@@ -158,9 +158,9 @@ const EngineeringPage = () => {
         {/* Bento Layout Grid */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Left: Form Card */}
-          <Card className="xl:col-span-8 shadow-md p-6 border-outline-variant/30 relative overflow-hidden bg-surface-container-lowest">
-            {/* Top orange accent bar */}
-            <div className="absolute top-0 left-0 w-full h-1 bg-secondary-container"></div>
+          <Card className="xl:col-span-8 shadow-md p-6 border-outline-variant/30 relative overflow-hidden ">
+            {/* Top blue accent bar */}
+            <div className="absolute top-0 left-0 w-full h-1 bg-[#3B82F6]"></div>
 
             {statusMsg && (
               <Alert
@@ -210,7 +210,7 @@ const EngineeringPage = () => {
                     value={formData.sectionId}
                     readOnly
                     placeholder="Awaiting Asset Selection..."
-                    className="bg-surface-container-low cursor-not-allowed text-on-surface-variant border-outline-variant/50"
+                    className="-low cursor-not-allowed text-on-surface-variant border-outline-variant/50"
                   />
                 </div>
               </div>
@@ -364,9 +364,9 @@ const EngineeringPage = () => {
 
           {/* Right: Summary Panel */}
           <div className="xl:col-span-4 flex flex-col gap-6">
-            <Card className="shadow-md p-6 border-outline-variant/30 flex-1 flex flex-col bg-surface-container-lowest">
-              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-outline-variant/30">
-                <FileCheck className="h-5 w-5 text-secondary" />
+            <Card className="shadow-md p-6 border-slate-200 shrink-0">
+              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-200">
+                <FileCheck className="h-5 w-5 text-[#2563EB]" />
                 <h3 className="text-xl font-semibold text-on-surface">
                   Maintenance Summary
                 </h3>
@@ -387,7 +387,7 @@ const EngineeringPage = () => {
                 </div>
                 <div className="flex justify-between items-start">
                   <span className="text-on-surface-variant">Work Type:</span>
-                  <span className="font-medium text-right text-secondary">
+                  <span className="font-medium text-right text-[#2563EB]">
                     {formData.workType}
                   </span>
                 </div>
@@ -433,16 +433,17 @@ const EngineeringPage = () => {
               </div>
 
               {/* Decorative Map Snippet */}
-              <div className="mt-6 h-32 rounded-lg bg-surface-container-low overflow-hidden relative border border-outline-variant/50">
+              <div className="mt-6 h-32 rounded-lg -low overflow-hidden relative border border-outline-variant/50">
                 <div
                   className="bg-cover bg-center w-full h-full opacity-60"
                   style={{
                     backgroundImage:
                       "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDorMlrrtm-b7JyGsQblBnN54AlXVFi-WWJAWvxrIicAc9jdSTJ9aH1C9PSEN-HQBYiwKjt6sF0MYdRa48qwF2fCRXn9_7TkEnAVevJRT0FICa3jVCFBDeTzSCfIoLnpXOqqsGHGQQFa6tyqQJ1NRe9JAKnggPsFozgZTrL4XKZIn56j5geaZWx_CqBwnoWg7wCWgCrlBCOEIE18OwbLpUJBxHOCjPxKjTsxK3Ot0GC6-EMGlof6-iW')",
+                    filter: "hue-rotate(200deg) saturate(2) brightness(0.9) contrast(1.2)"
                   }}
                 ></div>
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <Badge variant="outline" className="bg-surface/90 font-mono">
+                  <Badge variant="outline" className="/90 font-mono">
                     {formData.sectionId || "SEC-GEOLOC-ACTIVE"}
                   </Badge>
                 </div>
@@ -452,7 +453,7 @@ const EngineeringPage = () => {
         </div>
 
         {/* Bottom Processing Status Area (Stepper) */}
-        <Card className="shadow-md p-6 border-outline-variant/30 mt-2 overflow-hidden bg-surface-container-lowest">
+        <Card className="shadow-md p-6 border-slate-200 mt-2 overflow-hidden shrink-0">
           <WorkflowStepper steps={engineeringSteps} currentStep={currentStep} />
         </Card>
       </div>

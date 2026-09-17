@@ -6,7 +6,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 
 export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onToggleSidebar }) => {
   return (
-    <header className="flex justify-between items-center h-16 px-6 sticky top-0 z-40 bg-surface border-b border-outline-variant shadow-sm relative">
+    <header className="flex justify-between items-center h-16 px-6 sticky top-0 z-40 bg-white/70 backdrop-blur-xl border-b border-white/40 shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative">
       <div className="flex items-center gap-4">
         <Button
           variant="ghost"
@@ -21,7 +21,7 @@ export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onT
             <PanelLeftOpen className="h-5 w-5" />
           )}
         </Button>
-        <h2 className="text-[24px] font-extrabold text-secondary tracking-tight uppercase">
+        <h2 className="text-[24px] font-extrabold text-[#1E3A8A] tracking-tight uppercase">
           {departmentName}
         </h2>
       </div>
@@ -32,7 +32,7 @@ export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onT
           <Input
             type="text"
             placeholder="Search operational data..."
-            className="pl-10 pr-4 h-9 rounded-full bg-surface-container-low text-[14px] w-64 border-outline-variant"
+            className="pl-10 pr-4 h-9 rounded-full -low text-[14px] w-64 border-outline-variant"
           />
         </div>
 
@@ -47,7 +47,7 @@ export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onT
         </Button>
 
         <Avatar className="h-9 w-9 border border-outline-variant cursor-pointer hover:opacity-90 transition-opacity">
-          <AvatarImage src="https://ui-avatars.com/api/?name=Admin&background=fc820c&color=fff" alt="Admin" />
+          <AvatarImage src="https://ui-avatars.com/api/?name=Admin&background=1E3A8A&color=fff" alt="Admin" />
           <AvatarFallback>AD</AvatarFallback>
         </Avatar>
       </div>

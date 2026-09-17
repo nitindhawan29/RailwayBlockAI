@@ -10,13 +10,13 @@ export const SideBarLayout = ({ children, departmentName }) => {
   };
 
   return (
-    <div className="bg-background text-on-surface font-body-md antialiased min-h-screen flex overflow-hidden">
+    <div className="bg-background text-on-surface font-body-md antialiased h-screen flex overflow-hidden">
       {/* Custom Reusable Sidebar Component */}
       <Sidebar isOpen={isSidebarOpen} />
 
       {/* Main Content Area Wrapper */}
-      <main className="w-full flex flex-col min-h-screen bg-grid-pattern relative transition-all duration-300 flex-1">
-        <div className="absolute inset-0 bg-surface/90 z-0"></div>
+      <main className="w-full flex flex-col h-screen bg-grid-pattern relative transition-all duration-300 flex-1 overflow-hidden">
+        <div className="absolute inset-0 /90 z-0"></div>
 
         {/* Custom Reusable Header Component */}
         <Header
@@ -26,7 +26,7 @@ export const SideBarLayout = ({ children, departmentName }) => {
         />
 
         {/* Dynamic Page Content */}
-        <div className="p-6 flex-1 relative z-10 flex flex-col xl:flex-row gap-6">
+        <div className="p-6 pb-24 flex-1 relative z-10 flex flex-col xl:flex-row gap-6 overflow-y-auto min-h-0">
           {children}
         </div>
       </main>

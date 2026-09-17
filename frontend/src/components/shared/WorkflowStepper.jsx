@@ -8,7 +8,7 @@ export const WorkflowStepper = ({ steps = [], currentStep = 1 }) => {
       <div className="absolute left-10 right-10 top-1/2 h-0.5 bg-outline-variant/40 -z-10 -translate-y-1/2"></div>
       {/* Connecting Line Progress (Animated) */}
       <div
-        className="absolute left-10 top-1/2 h-0.5 bg-secondary-container -z-10 -translate-y-1/2 transition-all duration-700 ease-in-out"
+        className="absolute left-10 top-1/2 h-0.5 bg-[#3B82F6] -z-10 -translate-y-1/2 transition-all duration-700 ease-in-out"
         style={{
           width: `${
             steps.length > 1
@@ -33,8 +33,8 @@ export const WorkflowStepper = ({ steps = [], currentStep = 1 }) => {
             <div
               className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${
                 isActive
-                  ? "border-secondary-container bg-secondary-container/10 text-secondary-container"
-                  : "border-outline-variant bg-surface text-outline"
+                  ? "border-[#3B82F6] bg-[#3B82F6]/10 text-[#3B82F6]"
+                  : "border-slate-300 bg-[#F8FAFC] text-slate-400"
               }`}
             >
               {IconComponent ? (

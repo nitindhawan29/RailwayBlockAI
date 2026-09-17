@@ -27,11 +27,11 @@ export const SeveritySelector = ({
               className={`flex-1 h-11 text-xs font-semibold transition-all ${
                 isSelected
                   ? item.key === "CRITICAL"
-                    ? "bg-red-50 text-red-700 border-red-500 font-bold hover:bg-red-100"
+                    ? "bg-[#4F46E5]/10 text-[#4338CA] border-[#4F46E5] font-bold hover:bg-[#4F46E5]/20"
                     : item.key === "HIGH"
-                    ? "bg-amber-50 text-amber-700 border-amber-500 font-bold hover:bg-amber-100"
-                    : "bg-surface-container-high border-outline text-on-surface font-bold"
-                  : "hover:bg-surface-variant text-on-surface border-outline-variant"
+                    ? "bg-[#0EA5E9]/10 text-[#0369A1] border-[#0EA5E9] font-bold hover:bg-[#0EA5E9]/20"
+                    : "bg-[#0F172A]/10 border-[#0F172A] text-[#0F172A] font-bold"
+                  : "hover:bg-[#F8FAFC] text-slate-600 border-slate-300"
               }`}
             >
               {item.label}

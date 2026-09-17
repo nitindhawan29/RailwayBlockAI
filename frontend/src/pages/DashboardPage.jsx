@@ -19,7 +19,7 @@ import {
 
 const DashboardPage = () => {
   return (
-    <SideBarLayout departmentName="RAILCOMMAND PRO">
+    <SideBarLayout departmentName="RAIL SETU">
       <div className="w-full max-w-[1600px] mx-auto flex flex-col gap-6">
         {/* Page Title */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-2">
@@ -27,11 +27,11 @@ const DashboardPage = () => {
             <h2 className="text-3xl md:text-[32px] font-bold text-text-primary tracking-tight">
               Operations Intelligence Dashboard
             </h2>
-            <p className="text-text-secondary mt-1">
+            <p className="text-text-[#2563EB] mt-1">
               Real-time telemetry and AI planning insights.
             </p>
           </div>
-          <div className="text-text-secondary font-mono text-[13px] font-medium">
+          <div className="text-text-[#2563EB] font-mono text-[13px] font-medium">
             Last sync:{" "}
             <span className="text-primary font-medium">Just now</span>
           </div>
@@ -41,7 +41,7 @@ const DashboardPage = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <Card className="border-l-4 border-l-primary shadow-ambient h-32 flex flex-col justify-between p-6">
             <div className="flex justify-between items-start">
-              <span className="text-[12px] font-semibold tracking-wider text-text-secondary">
+              <span className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                 HIGH PRIORITY TASKS
               </span>
               <div className="bg-primary/10 p-1.5 rounded-lg">
@@ -53,7 +53,7 @@ const DashboardPage = () => {
 
           <Card className="border-l-4 border-l-critical shadow-ambient h-32 flex flex-col justify-between p-6">
             <div className="flex justify-between items-start">
-              <span className="text-[12px] font-semibold tracking-wider text-text-secondary">
+              <span className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                 ASSETS AT RISK
               </span>
               <div className="bg-error-container p-1.5 rounded-lg">
@@ -65,7 +65,7 @@ const DashboardPage = () => {
 
           <Card className="border-l-4 border-l-success shadow-ambient h-32 flex flex-col justify-between p-6">
             <div className="flex justify-between items-start">
-              <span className="text-[12px] font-semibold tracking-wider text-text-secondary">
+              <span className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                 RESOURCE AVAIL
               </span>
               <div className="bg-success/10 p-1.5 rounded-lg">
@@ -80,18 +80,18 @@ const DashboardPage = () => {
             </div>
           </Card>
 
-          <Card className="border-l-4 border-l-secondary shadow-ambient h-32 flex flex-col justify-between p-6">
+          <Card className="border-l-4 border-l-[#2563EB] shadow-ambient h-32 flex flex-col justify-between p-6">
             <div className="flex justify-between items-start">
-              <span className="text-[12px] font-semibold tracking-wider text-text-secondary">
+              <span className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                 AVG BLOCK STATUS
               </span>
-              <div className="bg-secondary-container/30 p-1.5 rounded-lg">
-                <Clock className="h-5 w-5 text-secondary" />
+              <div className="bg-[#2563EB]/30 p-1.5 rounded-lg">
+                <Clock className="h-5 w-5 text-[#2563EB]" />
               </div>
             </div>
             <div className="text-3xl font-bold text-text-primary">
               112{" "}
-              <span className="text-lg text-text-secondary font-medium">
+              <span className="text-lg text-text-[#2563EB] font-medium">
                 min
               </span>
             </div>
@@ -101,7 +101,7 @@ const DashboardPage = () => {
         {/* AI Planner & Corridor */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 shadow-ambient flex flex-col p-0 overflow-hidden">
-            <div className="p-5 border-b border-subtle flex justify-between items-center bg-surface-container-lowest">
+            <div className="p-5 border-b border-subtle flex justify-between items-center ">
               <div className="flex items-center gap-3">
                 <Sparkles className="h-5 w-5 text-primary" />
                 <h3 className="text-xl font-semibold text-text-primary">
@@ -115,8 +115,8 @@ const DashboardPage = () => {
                 </span>
               </Badge>
             </div>
-            <div className="p-6 flex-1 flex flex-col gap-6 bg-surface">
-              <h4 className="text-[12px] font-semibold tracking-wider text-text-secondary">
+            <div className="p-6 flex-1 flex flex-col gap-6 ">
+              <h4 className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                 UNSCHEDULED TASKS CAUSING CONFLICT
               </h4>
               <div className="flex flex-wrap gap-2 mb-2">
@@ -148,7 +148,7 @@ const DashboardPage = () => {
 
           <Card className="shadow-ambient p-6 flex flex-col h-full justify-between">
             <div className="flex items-center gap-2 mb-6">
-              <Route className="h-5 w-5 text-secondary" />
+              <Route className="h-5 w-5 text-[#2563EB]" />
               <h3 className="text-xl font-semibold text-text-primary">
                 Corridor Availability
               </h3>
@@ -159,18 +159,18 @@ const DashboardPage = () => {
                   <div className="text-3xl font-bold text-text-primary">
                     52.7
                   </div>
-                  <div className="text-[12px] font-semibold tracking-wider text-text-secondary">
+                  <div className="text-[12px] font-semibold tracking-wider text-text-[#2563EB]">
                     SCORE
                   </div>
                 </div>
               </div>
-              <div className="w-full bg-surface-container p-3 rounded-lg flex justify-between items-center mt-auto border border-subtle">
+              <div className="w-full  p-3 rounded-lg flex justify-between items-center mt-auto border border-subtle">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[13px] font-medium text-text-primary bg-surface px-2 py-1 rounded">
+                  <span className="font-mono text-[13px] font-medium text-text-primary  px-2 py-1 rounded">
                     NDLS
                   </span>
-                  <ArrowRight className="h-4 w-4 text-text-secondary" />
-                  <span className="font-mono text-[13px] font-medium text-text-primary bg-surface px-2 py-1 rounded">
+                  <ArrowRight className="h-4 w-4 text-text-[#2563EB]" />
+                  <span className="font-mono text-[13px] font-medium text-text-primary  px-2 py-1 rounded">
                     NZM
                   </span>
                 </div>

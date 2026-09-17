@@ -20,8 +20,8 @@ const PasswordInput = ({ value, onChange, error, disabled = false }) => {
         Password
       </Label>
       <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6B3418]/60 z-10">
-          <Lock className="h-5 w-5 text-[#6B3418]" />
+        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#1E3A8A]/60 z-10">
+          <Lock className="h-5 w-5 text-[#1E3A8A]" />
         </div>
         
         <Input
@@ -39,7 +39,7 @@ const PasswordInput = ({ value, onChange, error, disabled = false }) => {
         <button
           type="button"
           onClick={toggleVisibility}
-          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#6B3418]/70 hover:text-[#3B1F16] focus:outline-none transition-colors z-10"
+          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#1E3A8A]/70 hover:text-[#0F172A] focus:outline-none transition-colors z-10"
           title={showPassword ? 'Hide password' : 'Show password'}
           aria-label={showPassword ? 'Hide password' : 'Show password'}
         >

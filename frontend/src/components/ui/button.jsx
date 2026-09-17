@@ -4,22 +4,22 @@ import { cva } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-bold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.99] cursor-pointer",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-bold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.99] cursor-pointer",
   {
     variants: {
       variant: {
         default:
-          "bg-gradient-to-r from-[#F97316] to-[#EA580C] text-white hover:from-[#EA580C] hover:to-[#3B1F16] shadow-md shadow-[#F97316]/25 hover:shadow-lg hover:shadow-[#F97316]/35",
+          "bg-gradient-to-r from-[#3B82F6] to-[#2563EB] text-white hover:from-[#2563EB] hover:to-[#0F172A] shadow-md shadow-[#3B82F6]/25 hover:shadow-lg hover:shadow-[#3B82F6]/35",
         destructive:
-          "bg-red-600 text-white hover:bg-red-700 shadow-sm",
+          "bg-[#4F46E5] text-white hover:bg-[#4338CA] shadow-sm",
         outline:
-          "border border-[#6B3418]/25 bg-white text-[#3B1F16] hover:bg-[#FFF8EE] hover:border-[#F97316] hover:text-[#EA580C]",
+          "border border-[#1E3A8A]/25 bg-white text-[#0F172A] hover:bg-[#F0F9FF] hover:border-[#3B82F6] hover:text-[#2563EB]",
         secondary:
-          "bg-[#3B1F16] text-[#F4B942] hover:bg-[#6B3418] hover:text-white shadow-sm",
+          "bg-[#0F172A] text-[#38BDF8] hover:bg-[#1E3A8A] hover:text-white shadow-sm",
         ghost:
-          "text-[#6B3418] hover:bg-[#6B3418]/10 hover:text-[#3B1F16]",
+          "text-[#1E3A8A] hover:bg-[#1E3A8A]/10 hover:text-[#0F172A]",
         link:
-          "text-[#EA580C] underline-offset-4 hover:underline hover:text-[#3B1F16] p-0 h-auto font-semibold",
+          "text-[#2563EB] underline-offset-4 hover:underline hover:text-[#0F172A] p-0 h-auto font-semibold",
       },
       size: {
         default: "h-11 px-5 py-2.5",

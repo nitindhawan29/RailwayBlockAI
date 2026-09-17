@@ -9,7 +9,7 @@ import DashboardPage from "./pages/DashboardPage";
 function App() {
   return (
     <Router>
-      <div className="min-h-screen bg-[#FFF8EE]">
+      <div className="min-h-screen bg-[#F0F9FF]">
         <Routes>
           <Route path="/" element={<LoginPage />} />
           <Route path="/trd" element={<TRDPage />} />

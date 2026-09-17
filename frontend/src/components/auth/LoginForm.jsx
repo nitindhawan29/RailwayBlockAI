@@ -93,14 +93,11 @@ const LoginForm = () => {
   return (
     <div className="w-full max-w-md mx-auto">
       <div className="mb-7 text-center lg:text-left">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#6B3418]/10 border border-[#6B3418]/20 text-[#6B3418] text-xs font-bold tracking-wide uppercase mb-3">
-          <span className="w-2 h-2 rounded-full bg-[#F97316] animate-pulse"></span>
-          Railway Block Management
-        </div>
-        <h2 className="text-2xl sm:text-3xl font-extrabold text-[#3B1F16] tracking-tight">
-          Welcome to Railway Block AI
+
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+          Welcome to RAIL SETU
         </h2>
-        <p className="text-sm font-medium text-[#6B3418]/80 mt-1">
+        <p className="text-sm font-medium text-[#1E3A8A]/80 mt-1">
           Intelligent Maintenance. Optimized Operations.
         </p>
       </div>
@@ -136,8 +133,8 @@ const LoginForm = () => {
         <div className="space-y-1.5">
           <Label htmlFor="employeeId">Employee ID / Email</Label>
           <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6B3418]/60 z-10">
-              <User className="h-5 w-5 text-[#6B3418]" />
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#1E3A8A]/60 z-10">
+              <User className="h-5 w-5 text-[#1E3A8A]" />
             </div>
             <Input
               id="employeeId"
@@ -183,7 +180,7 @@ const LoginForm = () => {
             />
             <Label
               htmlFor="remember"
-              className="font-medium text-[#2B211E] cursor-pointer text-xs"
+              className="font-medium text-[#0F172A] cursor-pointer text-xs"
             >
               Remember me
             </Label>
@@ -191,15 +188,42 @@ const LoginForm = () => {
           <a
             href="#"
             onClick={(e) => e.preventDefault()}
-            className="font-semibold text-[#EA580C] hover:text-[#3B1F16] transition-colors"
+            className="font-semibold text-[#2563EB] hover:text-[#0F172A] transition-colors"
           >
             Forgot password?
           </a>
         </div>
 
+        <div className="relative my-7">
+          <div className="absolute inset-0 flex items-center">
+            <Separator className="w-full" />
+          </div>
+          <div className="relative flex justify-center text-[11px] font-extrabold tracking-wider uppercase">
+            <span className="bg-[#F0F9FF] px-3 text-[#1E3A8A]/80">
+              SELECT DEPARTMENT
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {departments.map((dept) => (
+            <DepartmentCard
+              key={dept.id}
+              department={dept}
+              isSelected={selectedDepartment?.id === dept.id}
+              onClick={handleDepartmentSelect}
+            />
+          ))}
+        </div>
+        {errors.department && (
+          <p className="text-xs font-medium text-red-600 mt-2 text-center">
+            {errors.department}
+          </p>
+        )}
+
         <Button
           type="submit"
-          className="w-full group bg-[#EA580C] hover:bg-[#C2410C] text-white"
+          className="w-full group bg-[#2563EB] hover:bg-[#1D4ED8] text-white mt-8"
           disabled={isAuthenticating}
         >
           <span>
@@ -213,38 +237,6 @@ const LoginForm = () => {
         </Button>
       </form>
 
-      <div className="relative my-7">
-        <div className="absolute inset-0 flex items-center">
-          <Separator className="w-full" />
-        </div>
-        <div className="relative flex justify-center text-[11px] font-extrabold tracking-wider uppercase">
-          <span className="bg-[#FFF8EE] px-3 text-[#6B3418]/80">
-            DEPARTMENT ACCESS
-          </span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {departments.map((dept) => (
-          <DepartmentCard
-            key={dept.id}
-            department={dept}
-            isSelected={selectedDepartment?.id === dept.id}
-            onClick={handleDepartmentSelect}
-          />
-        ))}
-      </div>
-      {errors.department && (
-        <p className="text-xs font-medium text-red-600 mt-2 text-center">
-          {errors.department}
-        </p>
-      )}
-
-      <div className="mt-8 text-center">
-        <p className="text-[11px] font-medium text-[#6B3418]/70 tracking-wide">
-          Secure Railway Operations • v1.0.0
-        </p>
-      </div>
     </div>
   );
 };

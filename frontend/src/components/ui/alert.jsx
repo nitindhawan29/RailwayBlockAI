@@ -7,11 +7,11 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-surface-container-lowest text-on-surface border-outline-variant",
+        default: "bg-[#0F172A]/80 backdrop-blur-md text-white border-white/20 shadow-md",
         destructive:
-          "border-red-300 bg-red-50 text-red-900 [&>svg]:text-red-600 font-medium",
+          "border-[#4F46E5]/40 bg-[#4F46E5]/10 text-[#4338CA] [&>svg]:text-[#4F46E5] font-medium backdrop-blur-md",
         success:
-          "border-emerald-300 bg-emerald-50 text-emerald-900 [&>svg]:text-emerald-600 font-medium",
+          "border-[#0EA5E9]/40 bg-[#0EA5E9]/10 text-[#0369A1] [&>svg]:text-[#0EA5E9] font-medium backdrop-blur-md",
       },
     },
     defaultVariants: {

@@ -36,7 +36,7 @@ const SelectTrigger = React.forwardRef(({ className, children, ...props }, ref) 
       disabled={disabled}
       onClick={() => setIsOpen && setIsOpen(!isOpen)}
       className={cn(
-        "flex h-11 w-full items-center justify-between rounded-xl border border-outline-variant bg-surface px-3.5 py-2 text-sm text-on-surface font-medium outline-none transition-all placeholder:text-stone-400 focus:border-secondary focus:ring-2 focus:ring-secondary/30 disabled:cursor-not-allowed disabled:opacity-50 text-left",
+        "flex h-11 w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] font-medium outline-none transition-all placeholder:text-stone-400 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/30 disabled:cursor-not-allowed disabled:opacity-50 text-left",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ const SelectContent = React.forwardRef(({ className, children, ...props }, ref) 
     <div
       ref={ref}
       className={cn(
-        "absolute z-50 mt-1.5 max-h-60 w-full overflow-auto rounded-xl border border-outline-variant bg-surface-container-lowest p-1 text-on-surface shadow-lg ring-1 ring-black/5 animate-in fade-in-80",
+        "absolute z-50 mt-1.5 max-h-60 w-full overflow-auto rounded-xl border border-slate-300 bg-white p-1 text-[#0F172A] shadow-lg ring-1 ring-black/5 animate-in fade-in-80",
         className
       )}
       {...props}
@@ -85,14 +85,14 @@ const SelectItem = React.forwardRef(({ className, children, value, ...props }, r
       ref={ref}
       onClick={handleSelect}
       className={cn(
-        "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2.5 pl-8 pr-3 text-sm font-medium outline-none hover:bg-surface-container-high transition-colors",
-        isSelected && "bg-primary/10 text-secondary font-bold",
+        "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2.5 pl-8 pr-3 text-sm font-medium outline-none hover:bg-slate-100 transition-colors",
+        isSelected && "bg-[#3B82F6]/10 text-[#2563EB] font-bold",
         className
       )}
       {...props}
     >
       {isSelected && (
-        <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center text-secondary">
+        <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center text-[#2563EB]">
           <Check className="h-4 w-4 stroke-[3]" />
         </span>
       )}

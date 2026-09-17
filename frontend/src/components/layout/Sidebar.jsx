@@ -12,23 +12,21 @@ export const Sidebar = ({ isOpen = true }) => {
     <nav
       className={`${
         isOpen ? "w-[280px] translate-x-0 opacity-100" : "w-0 -translate-x-full opacity-0 px-0"
-      } bg-primary-container shadow-lg flex flex-col py-8 z-50 transition-all duration-300 shrink-0 overflow-hidden`}
+      } bg-gradient-to-b from-[#0F172A] via-[#1E3A8A] to-[#0F172A] border-r border-white/10 shadow-[4px_0_24px_rgba(0,0,0,0.15)] flex flex-col py-8 z-50 transition-all duration-300 shrink-0 overflow-hidden relative`}
     >
+      <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 pointer-events-none"></div>
       {/* Brand Header */}
       <div className="px-6 mb-8 w-[280px]">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-surface flex items-center justify-center shadow-sm">
-            <Train className="h-6 w-6 text-secondary" />
+          <div className="w-10 h-10 rounded-xl  flex items-center justify-center shadow-sm">
+            <Train className="h-7 w-7 text-white" />
           </div>
           <div>
-            <h1 className="font-headline-md text-[22px] font-extrabold text-on-primary-container leading-tight">
-              Railway Block AI
+            <h1 className="font-headline-md text-[22px] font-extrabold text-white leading-tight tracking-wider">
+              RAIL SETU
             </h1>
             <div className="flex items-center gap-2 mt-0.5">
-              <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-bold uppercase">
-                v2.0 AI
-              </Badge>
-              <span className="text-[11px] text-on-primary-container/70 uppercase font-semibold">
+              <span className="text-[11px] text-[#38BDF8] uppercase font-bold tracking-widest">
                 Command Center
               </span>
             </div>
@@ -38,13 +36,13 @@ export const Sidebar = ({ isOpen = true }) => {
 
       {/* Navigation Links */}
       <div className="flex-1 flex flex-col gap-1 mt-2 w-[280px]">
-        <Link to="/dashboard">
+        <Link to="/dashboard" className="relative z-10">
           <Button
             variant="ghost"
             className={`w-full justify-start gap-4 px-5 py-6 rounded-none transition-all duration-200 ${
               isDashboard
-                ? "text-secondary font-bold border-l-4 border-secondary bg-primary/10 hover:bg-primary/15 hover:text-secondary"
-                : "text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container"
+                ? "text-[#38BDF8] font-bold border-l-4 border-[#38BDF8] bg-white/10 hover:bg-white/15 hover:text-[#38BDF8] shadow-[inset_4px_0_0_0_#38BDF8]"
+                : "text-white/70 hover:bg-white/5 hover:text-white"
             }`}
           >
             <LayoutDashboard className="h-5 w-5 shrink-0" />
@@ -54,13 +52,13 @@ export const Sidebar = ({ isOpen = true }) => {
           </Button>
         </Link>
 
-        <Link to="/engineering">
+        <Link to="/engineering" className="relative z-10">
           <Button
             variant="ghost"
             className={`w-full justify-start gap-4 px-5 py-6 rounded-none transition-all duration-200 ${
               !isDashboard
-                ? "text-secondary font-bold border-l-4 border-secondary bg-primary/10 hover:bg-primary/15 hover:text-secondary"
-                : "text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container"
+                ? "text-[#38BDF8] font-bold border-l-4 border-[#38BDF8] bg-white/10 hover:bg-white/15 hover:text-[#38BDF8] shadow-[inset_4px_0_0_0_#38BDF8]"
+                : "text-white/70 hover:bg-white/5 hover:text-white"
             }`}
           >
             <Settings className="h-5 w-5 shrink-0" />
@@ -72,7 +70,7 @@ export const Sidebar = ({ isOpen = true }) => {
 
         <Button
           variant="ghost"
-          className="w-full justify-start gap-4 px-5 py-6 rounded-none text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200 cursor-pointer"
+          className="w-full relative z-10 justify-start gap-4 px-5 py-6 rounded-none text-white/70 hover:bg-white/5 hover:text-white transition-all duration-200 cursor-pointer"
         >
           <ClipboardList className="h-5 w-5 shrink-0" />
           <span className="text-[12px] font-semibold uppercase tracking-wider">
@@ -82,7 +80,7 @@ export const Sidebar = ({ isOpen = true }) => {
 
         <Button
           variant="ghost"
-          className="w-full justify-start gap-4 px-5 py-6 rounded-none text-on-primary-container/70 hover:bg-primary/20 hover:text-on-primary-container transition-all duration-200 cursor-pointer"
+          className="w-full relative z-10 justify-start gap-4 px-5 py-6 rounded-none text-white/70 hover:bg-white/5 hover:text-white transition-all duration-200 cursor-pointer"
         >
           <Brain className="h-5 w-5 shrink-0" />
           <span className="text-[12px] font-semibold uppercase tracking-wider">

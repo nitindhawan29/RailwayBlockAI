@@ -129,7 +129,7 @@ const STPage = () => {
     {
       label: "Disconnection",
       value: formData.disconnectionRequired ? "REQUIRED" : "Pending",
-      className: formData.disconnectionRequired ? "text-error font-bold" : "text-secondary font-medium",
+      className: formData.disconnectionRequired ? "text-error font-bold" : "text-[#2563EB] font-medium",
     },
   ];
 
@@ -150,12 +150,12 @@ const STPage = () => {
               S&T MAINTENANCE CONTROL
             </h2>
             <p className="text-xl text-on-surface-variant mt-2 flex items-center gap-2">
-              <RadioTower className="h-5 w-5 text-secondary" />
+              <RadioTower className="h-5 w-5 text-[#2563EB]" />
               Signalling and Telecommunication Maintenance Management
             </p>
           </div>
 
-          <Card className="shadow-md p-4 md:p-6 transition-all hover:shadow-lg border-outline-variant bg-surface-container-lowest">
+          <Card className="shadow-md p-4 md:p-6 transition-all hover:shadow-lg border-outline-variant ">
             {statusMsg && (
               <Alert
                 variant={statusMsg.type === "success" ? "success" : "destructive"}
@@ -282,7 +282,7 @@ const STPage = () => {
               </div>
 
               {/* Toggles */}
-              <div className="flex items-center justify-between p-4 rounded-lg bg-surface-container-low border border-outline-variant">
+              <div className="flex items-center justify-between p-4 rounded-lg -low border border-outline-variant">
                 <div className="space-y-0.5">
                   <Label htmlFor="disconnectionRequired" className="font-semibold text-on-surface cursor-pointer">
                     Disconnection Required (S&T Interlocking)

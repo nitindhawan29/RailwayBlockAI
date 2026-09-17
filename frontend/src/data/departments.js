@@ -12,8 +12,8 @@ export const departments = [
     description:
       "Track maintenance, deep screening, rail replacement & structural integrity.",
     badge: "Track & Infra",
-    color: "from-[#F97316] to-[#EA580C]",
-    accentHex: "#F97316",
+    color: "from-[#3B82F6] to-[#2563EB]",
+    accentHex: "#3B82F6",
     path: "/engineering", // Added path
   },
   {
@@ -25,8 +25,8 @@ export const departments = [
     description:
       "Electronic interlocking, automatic block signaling & optic fiber network.",
     badge: "Signals & Telecom",
-    color: "from-[#F4B942] to-[#F97316]",
-    accentHex: "#F4B942",
+    color: "from-[#38BDF8] to-[#3B82F6]",
+    accentHex: "#38BDF8",
     path: "/st", // Added path
   },
   {
@@ -38,8 +38,8 @@ export const departments = [
     description:
       "Overhead Equipment (OHE), traction substations & high voltage power.",
     badge: "Power & OHE",
-    color: "from-[#6B3418] to-[#3B1F16]",
-    accentHex: "#6B3418",
+    color: "from-[#1E3A8A] to-[#0F172A]",
+    accentHex: "#1E3A8A",
     path: "/trd", // Added path
   },
 ];

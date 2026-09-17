@@ -157,7 +157,7 @@ const TRDPage = () => {
             TRD MAINTENANCE CONTROL
           </h2>
           <p className="text-[16px] text-on-surface-variant mt-1 flex items-center gap-2">
-            <Zap className="h-5 w-5 text-secondary" />
+            <Zap className="h-5 w-5 text-[#2563EB]" />
             Traction Distribution Overhead Equipment (OHE) Management
           </p>
         </div>
@@ -165,7 +165,7 @@ const TRDPage = () => {
         {/* Bento Layout */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Main Form (Col span 8) */}
-          <Card className="xl:col-span-8 shadow-md p-6 border-surface-container-highest bg-surface-container-lowest">
+          <Card className="xl:col-span-8 shadow-md p-6 border-surface-container-highest ">
             {statusMsg && (
               <Alert
                 variant={statusMsg.type === "success" ? "success" : "destructive"}
@@ -304,7 +304,7 @@ const TRDPage = () => {
                   TRD Block Requirements
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="flex items-center justify-between p-4 rounded-lg bg-surface-container-low border border-surface-container-highest">
+                  <div className="flex items-center justify-between p-4 rounded-lg -low border border-surface-container-highest">
                     <div className="space-y-0.5">
                       <Label htmlFor="powerBlockRequired" className="font-semibold text-on-surface cursor-pointer">
                         Power Block Required
@@ -320,7 +320,7 @@ const TRDPage = () => {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between p-4 rounded-lg bg-surface-container-low border border-surface-container-highest">
+                  <div className="flex items-center justify-between p-4 rounded-lg -low border border-surface-container-highest">
                     <div className="space-y-0.5">
                       <Label htmlFor="towerWagonRequired" className="font-semibold text-on-surface cursor-pointer">
                         Tower Wagon Required

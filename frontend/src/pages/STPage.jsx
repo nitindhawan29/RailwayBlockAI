@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { submitMaintenanceTask } from "@/services/api";
+import { masterDataService } from "@/services/masterDataService";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,10 +22,12 @@ import {
 } from "lucide-react";
 
 const STPage = () => {
+  const [assets, setAssets] = useState([]);
+  const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+
   // 1. State for S&T Form Data
   const [formData, setFormData] = useState({
     assetId: "",
-    sectionId: "",
     workType: "",
     defectSeverity: "MEDIUM", // Maps to MED, HIGH, CRITICAL in the UI
     dueDate: "", // Maps to Start Date/Time
@@ -38,6 +41,21 @@ const STPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
 
+  // Fetch Assets
+  useEffect(() => {
+    const fetchAssets = async () => {
+      try {
+        const data = await masterDataService.getAssets();
+        setAssets(Array.isArray(data) ? data : data?.data || []);
+      } catch (error) {
+        console.error("Failed to load assets", error);
+      } finally {
+        setIsLoadingAssets(false);
+      }
+    };
+    fetchAssets();
+  }, []);
+
   // 3. Handlers
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -45,6 +63,10 @@ const STPage = () => {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+  };
+
+  const handleAssetChange = (selectedAsset) => {
+    setFormData((prev) => ({ ...prev, assetId: selectedAsset }));
   };
 
   const handleWorkTypeChange = (selectedType) => {
@@ -68,22 +90,22 @@ const STPage = () => {
     // Build the exact JSON payload expected by the backend for SMMS data
     const payload = {
       assetId: formData.assetId,
-      sectionId: formData.sectionId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate, // The backend will parse this
+      dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : new Date().toISOString(),
       earliestStart: formData.dueDate
         ? new Date(formData.dueDate).toISOString()
         : new Date().toISOString(),
       latestFinish: formData.dueDate
         ? new Date(
           new Date(formData.dueDate).getTime() +
-          formData.requestedDurationMin * 60000,
+          (parseInt(formData.requestedDurationMin, 10) || 0) * 60000,
         ).toISOString()
         : new Date().toISOString(),
       requestedDurationMin: parseInt(formData.requestedDurationMin, 10) || 0,
       requestedCrewSize: parseInt(formData.requestedCrewSize, 10) || 0,
       disconnectionRequired: formData.disconnectionRequired, // S&T Specific field
+      trafficBlockRequired: true, // S&T rule from user requirements
       remarks: formData.remarks,
     };
 
@@ -91,29 +113,30 @@ const STPage = () => {
       await submitMaintenanceTask(payload);
       setStatusMsg({
         type: "success",
-        text: "S&T Task successfully sent to AI Optimization Pipeline!",
+        text: "Maintenance task created successfully. Awaiting validation/planning.",
       });
 
       // Reset form on success
       setFormData({
         ...formData,
         assetId: "",
-        sectionId: "",
         remarks: "",
         workType: "",
       });
     } catch (error) {
       setStatusMsg({
         type: "error",
-        text: "Failed to submit S&T task. Ensure backend is running.",
+        text: error.response?.data?.message || "Failed to submit S&T task. Ensure backend is running.",
       });
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const selectedAssetObj = assets.find(a => a.id === formData.assetId);
+
   const stSummaryItems = [
-    { label: "Asset", value: formData.assetId || "--", className: "font-mono font-bold" },
+    { label: "Asset", value: selectedAssetObj ? selectedAssetObj.name || selectedAssetObj.id : formData.assetId || "--", className: "font-mono font-bold" },
     { label: "Type", value: formData.workType || "--", className: "font-medium text-right max-w-[150px] truncate" },
     {
       label: "Severity",
@@ -136,7 +159,7 @@ const STPage = () => {
   const stPipelineSteps = [
     { step: "Step 1", title: "SMMS DATA SUBMITTED", subtitle: "Awaiting form completion.", status: "active" },
     { step: "Step 2", title: "BACKEND VALIDATION", subtitle: "Syntax & payload check.", status: "pending" },
-    { step: "Step 3", title: "AI FAILURE RISK", subtitle: "AI Optimization Pipeline.", isAi: true, status: "pending" },
+    { step: "Step 3", title: "AWAITING PLANNING", subtitle: "Ready for orchestration.", status: "pending" },
   ];
 
   return (
@@ -174,32 +197,22 @@ const STPage = () => {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 {/* Asset ID */}
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="assetId">Asset ID</Label>
-                  <Input
-                    id="assetId"
-                    name="assetId"
-                    value={formData.assetId}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. SIG-N-442"
-                    className="font-mono"
-                  />
-                </div>
-                {/* Section ID */}
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="sectionId">Section ID</Label>
-                  <Input
-                    id="sectionId"
-                    name="sectionId"
-                    value={formData.sectionId}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. SEC-A-12"
-                    className="font-mono"
-                  />
+                  <Label htmlFor="assetId">Asset</Label>
+                  <Select value={formData.assetId} onValueChange={handleAssetChange} disabled={isLoadingAssets}>
+                    <SelectTrigger id="assetId">
+                      <SelectValue placeholder={isLoadingAssets ? "Loading assets..." : "Search & Select Asset..."} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {assets.map((asset) => (
+                        <SelectItem key={asset.id || asset.assetId} value={asset.id || asset.assetId}>
+                          {asset.name || asset.id || asset.assetId}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

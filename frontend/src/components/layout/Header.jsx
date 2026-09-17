@@ -1,10 +1,24 @@
 import React from "react";
-import { Search, Bell, PanelLeftOpen, PanelLeftClose } from "lucide-react";
+import { Search, Bell, PanelLeftOpen, PanelLeftClose, LogOut } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "../../auth/AuthContext";
+import { useNavigate } from "react-router-dom";
 
 export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onToggleSidebar }) => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
+
+  const userName = user?.name || "User";
+  const userRole = user?.role || "GUEST";
+  const initials = userName.slice(0, 2).toUpperCase();
+
   return (
     <header className="flex justify-between items-center h-16 px-6 sticky top-0 z-40 bg-white/70 backdrop-blur-xl border-b border-white/40 shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative">
       <div className="flex items-center gap-4">
@@ -46,10 +60,26 @@ export const Header = ({ departmentName = "DASHBOARD", isSidebarOpen = true, onT
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-error rounded-full ring-2 ring-surface"></span>
         </Button>
 
-        <Avatar className="h-9 w-9 border border-outline-variant cursor-pointer hover:opacity-90 transition-opacity">
-          <AvatarImage src="https://ui-avatars.com/api/?name=Admin&background=1E3A8A&color=fff" alt="Admin" />
-          <AvatarFallback>AD</AvatarFallback>
-        </Avatar>
+        <div className="flex items-center gap-3 border-l border-outline-variant pl-5">
+          <div className="hidden md:flex flex-col items-end">
+            <span className="text-sm font-bold text-[#0F172A] leading-tight">{userName}</span>
+            <span className="text-[10px] font-semibold text-[#1E3A8A] uppercase tracking-wider">{userRole}</span>
+          </div>
+          <Avatar className="h-9 w-9 border border-outline-variant">
+            <AvatarImage src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=1E3A8A&color=fff`} alt={userName} />
+            <AvatarFallback>{initials}</AvatarFallback>
+          </Avatar>
+          
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={handleLogout}
+            className="h-9 w-9 text-red-500 hover:text-red-700 hover:bg-red-50 ml-1"
+            title="Logout"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </header>
   );

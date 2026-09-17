@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { submitMaintenanceTask } from "@/services/api";
+import { masterDataService } from "@/services/masterDataService";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,31 +22,25 @@ import {
   FileText, 
   Settings2, 
   ShieldCheck, 
-  Brain, 
-  ArrowUpDown 
+  Brain 
 } from "lucide-react";
-
-const sectionMap = {
-  "TRK-1049-A": "SEC-ALPHA-NW",
-  "SWT-992-B": "SEC-JUNCTION-02",
-  "BRG-400-X": "SEC-BRIDGE-MAIN",
-};
 
 const engineeringSteps = [
   { title: "Form Input", icon: FileText },
   { title: "Task Created", icon: Settings2 },
-  { title: "Backend Val.", icon: ShieldCheck },
-  { title: "AI Risk Analysis", icon: Brain },
-  { title: "Priority Calc.", icon: ArrowUpDown },
+  { title: "Validation", icon: ShieldCheck },
+  { title: "Planning", icon: Brain },
 ];
 
 const EngineeringPage = () => {
+  const [assets, setAssets] = useState([]);
+  const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+
   // 1. Form State
   const [formData, setFormData] = useState({
     assetId: "",
-    sectionId: "",
     workType: "Track Tamping",
-    defectSeverity: "MEDIUM", // LOW, MEDIUM, HIGH, CRITICAL
+    defectSeverity: "MEDIUM",
     dueDate: "",
     earlyStart: "",
     lateFinish: "",
@@ -60,6 +55,22 @@ const EngineeringPage = () => {
   const [statusMsg, setStatusMsg] = useState(null);
   const [currentStep, setCurrentStep] = useState(1);
 
+  // Fetch Assets
+  useEffect(() => {
+    const fetchAssets = async () => {
+      try {
+        const data = await masterDataService.getAssets();
+        // Assume data is an array of asset objects. If it's wrapped, adjust accordingly.
+        setAssets(Array.isArray(data) ? data : data?.data || []);
+      } catch (error) {
+        console.error("Failed to load assets", error);
+      } finally {
+        setIsLoadingAssets(false);
+      }
+    };
+    fetchAssets();
+  }, []);
+
   // 3. Handlers
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -67,11 +78,7 @@ const EngineeringPage = () => {
   };
 
   const handleAssetChange = (selectedAsset) => {
-    setFormData((prev) => ({
-      ...prev,
-      assetId: selectedAsset,
-      sectionId: sectionMap[selectedAsset] || "Awaiting Asset Selection...",
-    }));
+    setFormData((prev) => ({ ...prev, assetId: selectedAsset }));
   };
 
   const handleWorkTypeChange = (selectedType) => {
@@ -86,20 +93,20 @@ const EngineeringPage = () => {
     setFormData((prev) => ({ ...prev, machineReq: checked }));
   };
 
-  // 4. Backend Integration & Animated Submission
+  // 4. Backend Integration
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setStatusMsg(null);
     setCurrentStep(1);
 
-    // Build the AI/Backend payload exactly as required
+    const machineType = formData.machineReq ? (formData.workType.includes("Tamping") ? "Tamping Machine" : "Maintenance Machine") : null;
+
     const payload = {
       assetId: formData.assetId,
-      sectionId: formData.sectionId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate,
+      dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : new Date().toISOString(),
       earliestStart:
         formData.dueDate && formData.earlyStart
           ? new Date(`${formData.dueDate}T${formData.earlyStart}`).toISOString()
@@ -110,37 +117,31 @@ const EngineeringPage = () => {
           : new Date().toISOString(),
       requestedDurationMin: parseInt(formData.duration, 10) || 0,
       requestedCrewSize: parseInt(formData.crewSize, 10) || 0,
-      machineRequired: formData.machineReq,
+      machineRequired: machineType,
       remarks: formData.remarks,
     };
 
     try {
-      setCurrentStep(2); // Task Created
-
-      // Call Backend API
       await submitMaintenanceTask(payload);
 
-      // Animate the rest of the steps for visual feedback
-      setTimeout(() => setCurrentStep(3), 800); // Backend Val
-      setTimeout(() => setCurrentStep(4), 1600); // AI Risk Analysis
-      setTimeout(() => {
-        setCurrentStep(5); // Priority Calc
-        setStatusMsg({
-          type: "success",
-          text: "Engineering Task Successfully pushed to CP-SAT Optimizer!",
-        });
-        setIsSubmitting(false);
-        setFormData({ ...formData, assetId: "", sectionId: "", remarks: "" });
-      }, 2400);
+      setCurrentStep(2); // Task Created
+      setStatusMsg({
+        type: "success",
+        text: "Maintenance task created successfully. Awaiting validation/planning.",
+      });
+      setFormData({ ...formData, assetId: "", remarks: "" });
     } catch (error) {
       setStatusMsg({
         type: "error",
-        text: "Failed to submit task. Ensure backend is running.",
+        text: error.response?.data?.message || "Failed to submit task. Ensure backend is running.",
       });
-      setIsSubmitting(false);
       setCurrentStep(1);
+    } finally {
+      setIsSubmitting(false);
     }
   };
+
+  const selectedAssetObj = assets.find(a => a.id === formData.assetId);
 
   return (
     <SideBarLayout departmentName="ENGINEERING">
@@ -181,37 +182,21 @@ const EngineeringPage = () => {
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
               {/* Row 1: Asset ID */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 gap-6">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="assetId">Asset ID</Label>
-                  <Select value={formData.assetId} onValueChange={handleAssetChange}>
+                  <Label htmlFor="assetId">Asset</Label>
+                  <Select value={formData.assetId} onValueChange={handleAssetChange} disabled={isLoadingAssets}>
                     <SelectTrigger id="assetId">
-                      <SelectValue placeholder="Search & Select Asset..." />
+                      <SelectValue placeholder={isLoadingAssets ? "Loading assets..." : "Search & Select Asset..."} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="TRK-1049-A">
-                        TRK-1049-A (Mainline Alpha)
-                      </SelectItem>
-                      <SelectItem value="SWT-992-B">
-                        SWT-992-B (Switch Junction B)
-                      </SelectItem>
-                      <SelectItem value="BRG-400-X">
-                        BRG-400-X (Steel Truss Bridge)
-                      </SelectItem>
+                      {assets.map((asset) => (
+                        <SelectItem key={asset.id || asset.assetId} value={asset.id || asset.assetId}>
+                          {asset.name || asset.id || asset.assetId}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="sectionId">Section ID (Auto-filled)</Label>
-                  <Input
-                    id="sectionId"
-                    type="text"
-                    name="sectionId"
-                    value={formData.sectionId}
-                    readOnly
-                    placeholder="Awaiting Asset Selection..."
-                    className="-low cursor-not-allowed text-on-surface-variant border-outline-variant/50"
-                  />
                 </div>
               </div>
 
@@ -376,13 +361,7 @@ const EngineeringPage = () => {
                 <div className="flex justify-between items-start">
                   <span className="text-on-surface-variant">Asset:</span>
                   <span className="font-mono font-medium text-right">
-                    {formData.assetId || "Pending..."}
-                  </span>
-                </div>
-                <div className="flex justify-between items-start">
-                  <span className="text-on-surface-variant">Section:</span>
-                  <span className="font-mono font-medium text-right">
-                    {formData.sectionId || "Pending..."}
+                    {selectedAssetObj ? selectedAssetObj.name || selectedAssetObj.id : formData.assetId || "Pending..."}
                   </span>
                 </div>
                 <div className="flex justify-between items-start">
@@ -444,7 +423,7 @@ const EngineeringPage = () => {
                 ></div>
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Badge variant="outline" className="/90 font-mono">
-                    {formData.sectionId || "SEC-GEOLOC-ACTIVE"}
+                    {selectedAssetObj?.sectionId || "SEC-GEOLOC-ACTIVE"}
                   </Badge>
                 </div>
               </div>

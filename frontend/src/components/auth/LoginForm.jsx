@@ -9,7 +9,7 @@ import { Separator } from "../ui/separator";
 import PasswordInput from "./PasswordInput";
 import DepartmentCard from "./DepartmentCard";
 import { departments } from "../../data/departments";
-import { DEMO_ACCOUNTS } from "../../data/credentials";
+import { useAuth } from "../../auth/AuthContext";
 
 const LoginForm = () => {
   const navigate = useNavigate();
@@ -22,6 +22,8 @@ const LoginForm = () => {
   const [errors, setErrors] = useState({});
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+
+  const { login } = useAuth();
 
   const handleDepartmentSelect = (dept) => {
     setSelectedDepartment(dept);
@@ -41,45 +43,43 @@ const LoginForm = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (validateForm()) {
       setIsAuthenticating(true);
       setToastMessage(null);
 
-      const enteredEmail = employeeId.trim().toLowerCase();
+      try {
+        const user = await login(employeeId.trim().toLowerCase(), password);
 
-      // Check if credentials match any registered demo account
-      const matchingAccount = DEMO_ACCOUNTS.find(
-        (account) =>
-          account.email.toLowerCase() === enteredEmail &&
-          account.password === password
-      );
+        if (user.role === "ADMIN" || user.role === "CONTROLLER") {
+          // Admins and controllers go to dashboard regardless of selected department on login
+          navigate("/dashboard");
+          return;
+        }
 
-      if (!matchingAccount) {
+        // For department users, verify selected department matches backend user
+        const selectedDeptMapping = selectedDepartment.id.toUpperCase(); // 'engineering' -> 'ENGINEERING'
+        if (selectedDeptMapping !== user.department) {
+          setToastMessage({
+            type: "error",
+            text: "Selected department does not match your account.",
+          });
+          setIsAuthenticating(false);
+          return;
+        }
+
+        navigate(selectedDepartment.path, {
+          state: { department: selectedDepartment },
+        });
+      } catch (error) {
         setToastMessage({
           type: "error",
-          text: "Invalid email or password",
+          text: error.response?.data?.message || "Invalid email or password",
         });
         setIsAuthenticating(false);
-        return;
       }
-
-      // Selected department MUST match the credentials
-      if (selectedDepartment?.id !== matchingAccount.departmentId) {
-        setToastMessage({
-          type: "error",
-          text: "Selected department does not match your account.",
-        });
-        setIsAuthenticating(false);
-        return;
-      }
-
-      // Department matches credentials -> navigate to the corresponding department page
-      navigate(matchingAccount.path, {
-        state: { department: selectedDepartment },
-      });
     } else {
       if (!selectedDepartment && employeeId.trim() && password) {
         setToastMessage({

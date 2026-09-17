@@ -5,29 +5,8 @@ const api = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+  withCredentials: true,
 });
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// ADD THIS: The exact Login API call expected by the backend
-export const loginUser = async (emailOrId, password) => {
-  try {
-    const response = await api.post("/auth/login", {
-      email: emailOrId,
-      password: password,
-    });
-    return response.data;
-  } catch (error) {
-    console.error("Login API Error:", error);
-    throw error;
-  }
-};
 
 export const submitMaintenanceTask = async (taskPayload) => {
   try {

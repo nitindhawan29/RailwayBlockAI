@@ -5,22 +5,56 @@ import TRDPage from "./pages/TRDPage";
 import STPage from "./pages/STPage";
 import EngineeringPage from "./pages/EngineeringPage";
 import DashboardPage from "./pages/DashboardPage";
+import { AuthProvider } from "./auth/AuthContext";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
 
 function App() {
   return (
-    <Router>
-      <div className="min-h-screen bg-[#F0F9FF]">
-        <Routes>
-          <Route path="/" element={<LoginPage />} />
-          <Route path="/trd" element={<TRDPage />} />
-          <Route path="/st" element={<STPage />} />
+    <AuthProvider>
+      <Router>
+        <div className="min-h-screen bg-[#F0F9FF]">
+          <Routes>
+            <Route path="/" element={<LoginPage />} />
+            
+            <Route 
+              path="/trd" 
+              element={
+                <ProtectedRoute allowedRoles={["DEPARTMENT_USER"]} allowedDepartments={["TRD"]}>
+                  <TRDPage />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/st" 
+              element={
+                <ProtectedRoute allowedRoles={["DEPARTMENT_USER"]} allowedDepartments={["ST"]}>
+                  <STPage />
+                </ProtectedRoute>
+              } 
+            />
 
-          {/* Engineering Department Portal */}
-          <Route path="/engineering" element={<EngineeringPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-        </Routes>
-      </div>
-    </Router>
+            <Route 
+              path="/engineering" 
+              element={
+                <ProtectedRoute allowedRoles={["DEPARTMENT_USER"]} allowedDepartments={["ENGINEERING"]}>
+                  <EngineeringPage />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/dashboard" 
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN", "CONTROLLER"]}>
+                  <DashboardPage />
+                </ProtectedRoute>
+              } 
+            />
+          </Routes>
+        </div>
+      </Router>
+    </AuthProvider>
   );
 }
 

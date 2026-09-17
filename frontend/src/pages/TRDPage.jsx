@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { submitMaintenanceTask } from "@/services/api";
+import { masterDataService } from "@/services/masterDataService";
 import { Card } from "@/components/ui/card";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,10 +22,12 @@ import {
 } from "lucide-react";
 
 const TRDPage = () => {
+  const [assets, setAssets] = useState([]);
+  const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+
   // 1. Form State for TRD (Traction Distribution)
   const [formData, setFormData] = useState({
     assetId: "",
-    sectionId: "",
     workType: "",
     defectSeverity: "LOW", // Maps to LOW (Routine), HIGH (Urgent), CRITICAL (Critical)
     dueDate: "", // Maps to Target Date/Time
@@ -39,6 +42,21 @@ const TRDPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
 
+  // Fetch Assets
+  useEffect(() => {
+    const fetchAssets = async () => {
+      try {
+        const data = await masterDataService.getAssets();
+        setAssets(Array.isArray(data) ? data : data?.data || []);
+      } catch (error) {
+        console.error("Failed to load assets", error);
+      } finally {
+        setIsLoadingAssets(false);
+      }
+    };
+    fetchAssets();
+  }, []);
+
   // 3. Handlers
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -46,6 +64,10 @@ const TRDPage = () => {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+  };
+
+  const handleAssetChange = (selectedAsset) => {
+    setFormData((prev) => ({ ...prev, assetId: selectedAsset }));
   };
 
   const handleWorkTypeChange = (selectedType) => {
@@ -73,23 +95,23 @@ const TRDPage = () => {
     // Build the exact payload for backend TDMS integration
     const payload = {
       assetId: formData.assetId,
-      sectionId: formData.sectionId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate,
+      dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : new Date().toISOString(),
       earliestStart: formData.dueDate
         ? new Date(formData.dueDate).toISOString()
         : new Date().toISOString(),
       latestFinish: formData.dueDate
         ? new Date(
           new Date(formData.dueDate).getTime() +
-          formData.requestedDurationMin * 60000,
+          (parseInt(formData.requestedDurationMin, 10) || 0) * 60000,
         ).toISOString()
         : new Date().toISOString(),
       requestedDurationMin: parseInt(formData.requestedDurationMin, 10) || 0,
       requestedCrewSize: parseInt(formData.requestedCrewSize, 10) || 0,
       powerBlockRequired: formData.powerBlockRequired,
       towerWagonRequired: formData.towerWagonRequired,
+      trafficBlockRequired: true,
       remarks: formData.remarks,
     };
 
@@ -97,26 +119,27 @@ const TRDPage = () => {
       await submitMaintenanceTask(payload);
       setStatusMsg({
         type: "success",
-        text: "TRD Task successfully pushed to AI Optimization Pipeline!",
+        text: "Maintenance task created successfully. Awaiting validation/planning.",
       });
 
       // Reset form
       setFormData({
         ...formData,
         assetId: "",
-        sectionId: "",
         remarks: "",
         workType: "",
       });
     } catch (error) {
       setStatusMsg({
         type: "error",
-        text: "Failed to submit TRD task. Ensure backend is running.",
+        text: error.response?.data?.message || "Failed to submit TRD task. Ensure backend is running.",
       });
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const selectedAssetObj = assets.find(a => a.id === formData.assetId);
 
   const trdSummaryItems = [
     {
@@ -145,7 +168,8 @@ const TRDPage = () => {
 
   const trdPipelineSteps = [
     { step: "Step 1", title: "TDMS DATA READY", subtitle: "Awaiting form submission", status: "active" },
-    { step: "Step 2", title: "BACKEND & AI ROUTING", subtitle: "Ready for priority analysis", status: "pending" },
+    { step: "Step 2", title: "BACKEND VALIDATION", subtitle: "Syntax & payload check.", status: "pending" },
+    { step: "Step 3", title: "AWAITING PLANNING", subtitle: "Ready for orchestration.", status: "pending" },
   ];
 
   return (
@@ -189,30 +213,21 @@ const TRDPage = () => {
                 <h3 className="text-xl font-semibold text-on-surface mb-4 border-b border-surface-container pb-2">
                   OHE Asset Identification
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 gap-6">
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="assetId">Asset / Mast ID</Label>
-                    <Input
-                      id="assetId"
-                      name="assetId"
-                      value={formData.assetId}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. OHE-MST-1042"
-                      className="font-mono"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="sectionId">Section / Sector ID</Label>
-                    <Input
-                      id="sectionId"
-                      name="sectionId"
-                      value={formData.sectionId}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. SEC-NW-B12"
-                      className="font-mono"
-                    />
+                    <Label htmlFor="assetId">Asset / Mast</Label>
+                    <Select value={formData.assetId} onValueChange={handleAssetChange} disabled={isLoadingAssets}>
+                      <SelectTrigger id="assetId">
+                        <SelectValue placeholder={isLoadingAssets ? "Loading assets..." : "Search & Select Asset..."} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {assets.map((asset) => (
+                          <SelectItem key={asset.id || asset.assetId} value={asset.id || asset.assetId}>
+                            {asset.name || asset.id || asset.assetId}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </div>

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { 
+  AlertCircle,
   AlertOctagon, 
   AlertTriangle, 
   Wrench, 
@@ -48,7 +49,13 @@ const DashboardPage = () => {
       setPlanningRuns(runs);
       if (runs.length > 0) {
         // Assume first or last is the latest, let's sort by createdAt if available, else just pick last
-        setLatestRun(runs[runs.length - 1]);
+        const latestId = runs[runs.length - 1].planningRunId;
+        if (latestId) {
+          const result = await planningService.getPlanningResult(latestId);
+          setLatestRun(result.data || result);
+        } else {
+          setLatestRun(runs[runs.length - 1]);
+        }
       }
     } catch (error) {
       console.error("Failed to fetch planning runs:", error);
@@ -66,7 +73,13 @@ const DashboardPage = () => {
       const isoStart = new Date(startDate).toISOString();
       const isoEnd = new Date(endDate).toISOString();
       const result = await planningService.runPlanning(isoStart, isoEnd);
-      setLatestRun(result.data || result);
+      if (result.planningRunId || result.data?.planningRunId) {
+        const id = result.planningRunId || result.data?.planningRunId;
+        const fullResult = await planningService.getPlanningResult(id);
+        setLatestRun(fullResult.data || fullResult);
+      } else {
+        setLatestRun(result.data || result);
+      }
       fetchRuns(); // Refresh list
     } catch (error) {
       setErrorMsg(error.response?.data?.message || "Planning orchestration failed.");
@@ -78,13 +91,14 @@ const DashboardPage = () => {
   const isAdminOrController = user?.role === "ADMIN" || user?.role === "CONTROLLER";
 
   // Destructure latest run metrics if available
-  const kpi = latestRun?.kpi || {};
+  const kpis = latestRun?.kpis || {};
+  const summary = latestRun?.summary || {};
   const status = latestRun?.status || "NO_DATA";
   const unscheduled = latestRun?.unscheduledTasks || [];
-  const scheduledCount = latestRun?.scheduledTasks?.length || 0;
+  const scheduledCount = summary.totalTasksScheduled ?? 0;
   
   const isSuccess = status === "SUCCESS" || status === "OPTIMAL";
-  const isInfeasible = status === "NO_FEASIBLE_SOLUTION" || status === "INFEASIBLE";
+  const isInfeasible = status === "NO_FEASIBLE_SOLUTION";
 
   return (
     <SideBarLayout departmentName="RAIL SETU">
@@ -177,14 +191,14 @@ const DashboardPage = () => {
           <Card className="border-l-4 border-l-success shadow-ambient h-32 flex flex-col justify-between p-6">
             <div className="flex justify-between items-start">
               <span className="text-[12px] font-semibold tracking-wider text-[#2563EB]">
-                TOTAL PENALTY SCORE
+                TASK COVERAGE
               </span>
               <div className="bg-success/10 p-1.5 rounded-lg">
-                <TrendingDown className="h-5 w-5 text-success" />
+                <TrendingUp className="h-5 w-5 text-success" />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <div className="text-3xl font-bold text-text-primary">{kpi.totalPenalty || 0}</div>
+              <div className="text-3xl font-bold text-text-primary">{kpis.taskCoveragePct || 0}%</div>
             </div>
           </Card>
 
@@ -198,7 +212,7 @@ const DashboardPage = () => {
               </div>
             </div>
             <div className="text-3xl font-bold text-text-primary">
-              {kpi.totalMaintenanceTimeMins || 0}{" "}
+              {kpis.totalBlockMinutes || 0}{" "}
               <span className="text-lg text-[#2563EB] font-medium">
                 min
               </span>
@@ -248,12 +262,16 @@ const DashboardPage = () => {
                   <h4 className="text-[12px] font-semibold tracking-wider text-[#2563EB]">
                     UNSCHEDULED TASKS CAUSING CONFLICT
                   </h4>
-                  <div className="flex flex-wrap gap-2 mb-2">
-                    {unscheduled.map((taskId) => (
-                      <Badge key={taskId} variant="secondary" className="px-3 py-1.5 flex items-center gap-2 font-mono text-[13px]">
-                        <span className="w-2 h-2 rounded-full bg-critical"></span>
-                        {taskId}
-                      </Badge>
+                  <div className="flex flex-col gap-2 mb-2">
+                    {unscheduled.map((item) => (
+                      <div key={item.maintenanceTask?.taskId || Math.random()} className="bg-surface-container p-3 rounded-lg border border-subtle">
+                        <Badge variant="secondary" className="mb-2 font-mono text-[13px] flex w-fit items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-critical"></span>
+                          {item.maintenanceTask?.taskId || 'Unknown Task'}
+                        </Badge>
+                        <p className="text-sm font-semibold text-critical mb-1">{item.reasonCode}</p>
+                        <p className="text-sm text-text-primary">{item.message}</p>
+                      </div>
                     ))}
                   </div>
 
@@ -273,7 +291,7 @@ const DashboardPage = () => {
                   <CheckCircle2 className="h-12 w-12 text-success mb-4" />
                   <h3 className="text-lg font-semibold text-text-primary">All Tasks Successfully Scheduled</h3>
                   <p className="text-on-surface-variant mt-2 max-w-md">
-                    The optimizer found a valid timetable for {scheduledCount} tasks within the network constraints, yielding a penalty score of {kpi.totalPenalty}.
+                    The optimizer found a valid timetable for {scheduledCount} tasks within the network constraints, yielding a task coverage of {kpis.taskCoveragePct}%.
                   </p>
                 </div>
               ) : (
@@ -296,7 +314,7 @@ const DashboardPage = () => {
               <div className="relative w-32 h-32 flex items-center justify-center rounded-full border-8 border-surface-container-high mb-4">
                 <div className="text-center">
                   <div className="text-3xl font-bold text-text-primary">
-                    {scheduledCount > 0 ? (100 - (kpi.totalPenalty || 0) / scheduledCount).toFixed(1) : "0.0"}
+                    {kpis.taskCoveragePct || "0.0"}
                   </div>
                   <div className="text-[12px] font-semibold tracking-wider text-[#2563EB]">
                     SCORE

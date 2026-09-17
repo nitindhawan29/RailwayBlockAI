@@ -23,7 +23,7 @@ const LoginForm = () => {
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
 
   const handleDepartmentSelect = (dept) => {
     setSelectedDepartment(dept);
@@ -37,8 +37,6 @@ const LoginForm = () => {
     if (!employeeId.trim())
       newErrors.employeeId = "Employee ID or Email is required";
     if (!password) newErrors.password = "Password is required";
-    if (!selectedDepartment)
-      newErrors.department = "Please select a department";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -60,8 +58,19 @@ const LoginForm = () => {
         }
 
         // For department users, verify selected department matches backend user
+        if (!selectedDepartment) {
+          await logout();
+          setToastMessage({
+            type: "error",
+            text: "Please select a department",
+          });
+          setIsAuthenticating(false);
+          return;
+        }
+
         const selectedDeptMapping = selectedDepartment.id.toUpperCase(); // 'engineering' -> 'ENGINEERING'
         if (selectedDeptMapping !== user.department) {
+          await logout();
           setToastMessage({
             type: "error",
             text: "Selected department does not match your account.",
@@ -79,13 +88,6 @@ const LoginForm = () => {
           text: error.response?.data?.message || "Invalid email or password",
         });
         setIsAuthenticating(false);
-      }
-    } else {
-      if (!selectedDepartment && employeeId.trim() && password) {
-        setToastMessage({
-          type: "error",
-          text: "Please select a department",
-        });
       }
     }
   };

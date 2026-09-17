@@ -141,7 +141,7 @@ const EngineeringPage = () => {
     }
   };
 
-  const selectedAssetObj = assets.find(a => a.id === formData.assetId);
+  const selectedAssetObj = assets.find(a => String(a.assetId ?? a.id) === formData.assetId);
 
   return (
     <SideBarLayout departmentName="ENGINEERING">
@@ -191,7 +191,7 @@ const EngineeringPage = () => {
                     </SelectTrigger>
                     <SelectContent>
                       {assets.map((asset) => (
-                        <SelectItem key={asset.id || asset.assetId} value={asset.id || asset.assetId}>
+                        <SelectItem key={asset.assetId ?? asset.id} value={String(asset.assetId ?? asset.id)}>
                           {asset.name || asset.id || asset.assetId}
                         </SelectItem>
                       ))}

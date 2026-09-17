@@ -3,13 +3,15 @@ import api from "./api";
 export const planningService = {
   /**
    * Run CP-SAT planning for a specific date range.
-   * @param {string} startDate - ISO String
-   * @param {string} endDate - ISO String
+   * @param {string} start - ISO String
+   * @param {string} end - ISO String
    */
-  runPlanning: async (startDate, endDate) => {
-    const response = await api.post("/api/v1/orchestrate", {
-      startDate,
-      endDate,
+  runPlanning: async (start, end) => {
+    const response = await api.post("/planning/runs", {
+      planningWindow: {
+        start,
+        end,
+      },
     });
     return response.data;
   },
@@ -17,17 +19,29 @@ export const planningService = {
   /**
    * Get all past planning runs.
    */
-  getPlanningRuns: async () => {
-    const response = await api.get("/api/v1/orchestrate");
+  getPlanningRuns: async (page = 1, limit = 20) => {
+    const response = await api.get("/planning/runs", {
+      params: { page, limit },
+    });
     return response.data;
   },
 
   /**
-   * Get the result of a specific planning run.
+   * Get a specific planning run summary.
+   * @param {string} id - Planning Run ID
+   */
+  getPlanningRun: async (id) => {
+    const response = await api.get(`/planning/runs/${id}`);
+    return response.data;
+  },
+
+  /**
+   * Get the full result of a specific planning run.
    * @param {string} id - Planning Run ID
    */
   getPlanningResult: async (id) => {
-    const response = await api.get(`/api/v1/orchestrate/${id}`);
+    const response = await api.get(`/planning/runs/${id}/result`);
     return response.data;
   },
 };
+

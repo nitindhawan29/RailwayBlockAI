@@ -2,10 +2,11 @@
 app/api/routes/planning.py — POST /api/v1/orchestrate implementation.
 
 Authentication: Authorization: Bearer <BACKEND_API_KEY>
-Required headers: X-Contract-Version: 1.0
+Required headers (both MANDATORY per frozen V1 contract):
+  X-Contract-Version: 1.0  — missing or wrong value → 422
+  X-Request-Id             — if present AND does not match body.requestId → 400
 
 Idempotency:
-  - X-Request-Id header should match body.requestId
   - SHA-256 body digest computed once; delegated to Orchestrator
 
 Timeout: asyncio.wait_for with ORCHESTRATION_TIMEOUT_MS ceiling (120 s).
@@ -15,10 +16,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, Response
 
+from app.api.schemas.errors import ErrorCode, ErrorDetail, ErrorEnvelope, ErrorResponse
 from app.api.schemas.request import PlanningRequest
 from app.api.schemas.response import PlanningResponse
 from app.config import get_settings
@@ -28,6 +31,40 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["planning"])
 
 
+def _error_now() -> str:
+    now = datetime.now(timezone.utc)
+    ms = now.microsecond // 1000
+    return now.strftime(f"%Y-%m-%dT%H:%M:%S.{ms:03d}Z")
+
+
+def _build_error(
+    code: ErrorCode,
+    message: str,
+    path: str,
+    rejected_value: str,
+    request_id: str | None = None,
+    status_code: int = 422,
+) -> tuple[ErrorResponse, int]:
+    body = ErrorResponse(
+        schemaVersion="1.0",
+        requestId=request_id,
+        status="ERROR",
+        generatedAt=_error_now(),
+        error=ErrorEnvelope(
+            code=code,
+            message=message,
+            component="ORCHESTRATOR",
+            retryable=False,
+            details=[ErrorDetail(
+                path=path,
+                issue=message,
+                rejectedValue=rejected_value,
+            )],
+        ),
+    )
+    return body, status_code
+
+
 @router.post(
     "/api/v1/orchestrate",
     status_code=200,
@@ -35,8 +72,8 @@ router = APIRouter(tags=["planning"])
     description=(
         "Accepts a canonical planning snapshot and returns the final "
         "maintenance block schedule or NO_FEASIBLE_SOLUTION. "
-        "Requires Authorization: Bearer <BACKEND_API_KEY> and "
-        "X-Contract-Version: 1.0 headers."
+        "Requires Authorization: Bearer <BACKEND_API_KEY>, "
+        "X-Contract-Version: 1.0 headers (both mandatory)."
     ),
 )
 async def orchestrate(
@@ -52,53 +89,55 @@ async def orchestrate(
     if not authorization or authorization != expected:
         raise AuthenticationError("Missing or invalid Authorization: Bearer token")
 
-    # ── Contract version check ─────────────────────────────────────────────────
-    if x_contract_version and x_contract_version != "1.0":
-        from app.api.schemas.errors import ErrorCode, ErrorDetail, ErrorEnvelope, ErrorResponse
-        from datetime import datetime, timezone
-
-        now = datetime.now(timezone.utc)
-        ms = now.microsecond // 1000
-        generated_at = now.strftime(f"%Y-%m-%dT%H:%M:%S.{ms:03d}Z")
-
-        body = ErrorResponse(
-            schemaVersion="1.0",
-            requestId=None,
-            status="ERROR",
-            generatedAt=generated_at,
-            error=ErrorEnvelope(
-                code=ErrorCode.INVALID_INPUT,
-                message=f"X-Contract-Version must be '1.0', got '{x_contract_version}'",
-                component="ORCHESTRATOR",
-                retryable=False,
-                details=[ErrorDetail(
-                    path="header.X-Contract-Version",
-                    issue="must be '1.0'",
-                    rejectedValue=x_contract_version,
-                )],
-            ),
+    # ── Contract version — REQUIRED (not optional) ─────────────────────────────
+    if not x_contract_version:
+        body, sc = _build_error(
+            ErrorCode.INVALID_INPUT,
+            "X-Contract-Version header is required",
+            "header.X-Contract-Version",
+            "(missing)",
         )
-        return JSONResponse(status_code=422, content=body.model_dump())
+        return JSONResponse(status_code=sc, content=body.model_dump())
+
+    if x_contract_version != "1.0":
+        body, sc = _build_error(
+            ErrorCode.INVALID_INPUT,
+            f"X-Contract-Version must be '1.0', got '{x_contract_version}'",
+            "header.X-Contract-Version",
+            x_contract_version,
+        )
+        return JSONResponse(status_code=sc, content=body.model_dump())
 
     # ── Read and parse body ────────────────────────────────────────────────────
     body_bytes: bytes = await raw_request.body()
 
-    # FastAPI will parse + validate via Pydantic; we get the raw bytes first
-    # then parse manually so we can capture body_bytes for idempotency.
     try:
         request_obj = PlanningRequest.model_validate_json(body_bytes)
     except Exception as exc:
-        # Re-raise so the global handler returns the correct error envelope
         from fastapi.exceptions import RequestValidationError
-        raise RequestValidationError(errors=getattr(exc, "errors", lambda: [{"msg": str(exc), "loc": [], "input": None}])())
+        raise RequestValidationError(
+            errors=getattr(exc, "errors", lambda: [{"msg": str(exc), "loc": [], "input": None}])()
+        )
 
-    # Validate X-Request-Id matches body if both provided
+    # ── X-Request-Id mismatch — REJECT (not just warn) ────────────────────────
     if x_request_id and x_request_id != request_obj.requestId:
+        body, sc = _build_error(
+            ErrorCode.INVALID_INPUT,
+            (
+                f"X-Request-Id header '{x_request_id}' does not match "
+                f"body requestId '{request_obj.requestId}'"
+            ),
+            "header.X-Request-Id",
+            x_request_id,
+            request_id=request_obj.requestId,
+            status_code=400,
+        )
         logger.warning(
-            "X-Request-Id header '%s' does not match body requestId '%s'",
+            "Rejected: X-Request-Id '%s' ≠ body requestId '%s'",
             x_request_id,
             request_obj.requestId,
         )
+        return JSONResponse(status_code=sc, content=body.model_dump())
 
     # ── Orchestrate with timeout ───────────────────────────────────────────────
     orchestrator = raw_request.app.state.orchestrator

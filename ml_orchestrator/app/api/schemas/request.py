@@ -62,8 +62,23 @@ class PlanningWindow(_FrozenModel):
 
     @model_validator(mode="after")
     def _start_before_end(self) -> "PlanningWindow":
-        if self.start >= self.end:
-            raise ValueError("planningWindow.start must be strictly before planningWindow.end")
+        from datetime import datetime, timezone
+
+        def _parse(s: str) -> datetime:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
+
+        try:
+            if _parse(self.start) >= _parse(self.end):
+                raise ValueError(
+                    "planningWindow.start must be strictly before planningWindow.end"
+                )
+        except ValueError:
+            raise
+        except Exception:
+            pass  # Syntax errors already caught by validate_rfc3339
         return self
 
 
@@ -104,11 +119,37 @@ class MaintenanceTask(_FrozenModel):
 
     @model_validator(mode="after")
     def _window_fits_duration(self) -> "MaintenanceTask":
-        # earliestStart must be before latestFinish
-        if self.earliestStart >= self.latestFinish:
+        # Parse as timezone-aware datetimes for correct comparison
+        from datetime import datetime, timezone
+
+        def _parse(s: str) -> datetime:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
+
+        try:
+            earliest = _parse(self.earliestStart)
+            latest = _parse(self.latestFinish)
+        except Exception:
+            # If parsing fails, validate_rfc3339 already caught syntax errors
+            return self
+
+        # earliestStart must be strictly before latestFinish
+        if earliest >= latest:
             raise ValueError(
-                f"Task {self.taskId}: earliestStart must be before latestFinish"
+                f"Task {self.taskId}: earliestStart must be strictly before latestFinish"
             )
+
+        # Window must be wide enough to fit the requested duration
+        window_min = (latest - earliest).total_seconds() / 60.0
+        if self.requestedDurationMin is not None and window_min < self.requestedDurationMin:
+            raise ValueError(
+                f"Task {self.taskId}: window is {window_min:.0f} min but "
+                f"requestedDurationMin is {self.requestedDurationMin} min — "
+                f"task cannot fit within its scheduling window"
+            )
+
         return self
 
 
@@ -308,12 +349,38 @@ class PlanningRequest(_FrozenModel):
     @model_validator(mode="after")
     def _reference_integrity(self) -> "PlanningRequest":
         """
-        Every assetId referenced by maintenanceTasks must exist in assets[].
-        Every sectionId referenced must exist in sections[].
+        Validate:
+        1. Duplicate IDs rejected across all arrays.
+        2. Every assetId in maintenanceTasks exists in assets[].
+        3. Every sectionId in maintenanceTasks exists in sections[] (when sections provided).
+        4. trainMovements[].sectionId, freightForecasts[].sectionId,
+           historicalBlocks[].sectionId must be in sections[] (when sections provided).
+        5. Resource skills must be unique per resource.
         """
+        # ── Duplicate ID checks ───────────────────────────────────────────────
+
+        def _check_unique(items, id_field: str, array_name: str):
+            seen = set()
+            for item in items:
+                val = getattr(item, id_field)
+                if val in seen:
+                    raise ValueError(
+                        f"Duplicate {id_field} '{val}' in {array_name}[] — all IDs must be unique"
+                    )
+                seen.add(val)
+
+        _check_unique(self.maintenanceTasks, "taskId", "maintenanceTasks")
+        _check_unique(self.assets, "assetId", "assets")
+        _check_unique(self.resources, "resourceId", "resources")
+        _check_unique(self.trainMovements, "movementId", "trainMovements")
+        _check_unique(self.freightForecasts, "forecastId", "freightForecasts")
+        _check_unique(self.sections, "sectionId", "sections")
+
+        # ── Reference sets ────────────────────────────────────────────────────
         asset_ids = {a.assetId for a in self.assets}
         section_ids = {s.sectionId for s in self.sections}
 
+        # ── maintenanceTasks cross-refs ───────────────────────────────────────
         for task in self.maintenanceTasks:
             if task.assetId not in asset_ids:
                 raise ValueError(
@@ -323,4 +390,34 @@ class PlanningRequest(_FrozenModel):
                 raise ValueError(
                     f"Task {task.taskId}: sectionId {task.sectionId} not found in sections[]"
                 )
+
+        # ── trainMovements / freightForecasts / historicalBlocks section refs ─
+        if section_ids:
+            for mov in self.trainMovements:
+                if mov.sectionId not in section_ids:
+                    raise ValueError(
+                        f"trainMovement {mov.movementId}: sectionId {mov.sectionId} "
+                        f"not found in sections[]"
+                    )
+            for fc in self.freightForecasts:
+                if fc.sectionId not in section_ids:
+                    raise ValueError(
+                        f"freightForecast {fc.forecastId}: sectionId {fc.sectionId} "
+                        f"not found in sections[]"
+                    )
+            for hb in self.historicalBlocks:
+                if hb.sectionId not in section_ids:
+                    raise ValueError(
+                        f"historicalBlock {hb.blockId}: sectionId {hb.sectionId} "
+                        f"not found in sections[]"
+                    )
+
+        # ── Resource skills uniqueness ─────────────────────────────────────────
+        for res in self.resources:
+            if len(res.skills) != len(set(res.skills)):
+                raise ValueError(
+                    f"Resource {res.resourceId}: skills[] contains duplicate entries"
+                )
+
         return self
+

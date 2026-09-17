@@ -3,15 +3,16 @@ app/main.py — FastAPI entry point.
 
 Startup sequence:
   1. Load settings
-  2. Load all 6 ML model wrappers
-  3. Validate CP-SAT is available
-  4. Validate component readiness
-  5. Construct pipeline, aggregator, and orchestrator
-  6. Register exception handlers
-  7. Mount routes
+  2. Instantiate ModelArtifactStore and load all 15 pkl artifacts
+  3. Inject store into all 6 model wrappers; call wrapper.load()
+  4. Validate CP-SAT is available
+  5. Log readiness (READY/DEGRADED/NOT_READY per component)
+  6. Construct pipeline, aggregator, and orchestrator
+  7. Register exception handlers
+  8. Mount routes
 
-All model wrappers and the orchestrator are stored on app.state so that
-route handlers and health checks can access them without global variables.
+All model wrappers, the artifact store, and the orchestrator are stored on
+app.state so route handlers and health checks can access them.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.exceptions.handlers import register_handlers
+from app.ml_artifacts import ModelArtifactStore
 from app.models.model_1.wrapper import Model1Wrapper
 from app.models.model_2.wrapper import Model2Wrapper
 from app.models.model_3.wrapper import Model3Wrapper
@@ -36,7 +38,6 @@ from app.orchestrator.orchestrator import Orchestrator
 from app.orchestrator.pipeline import OrchestratorPipeline
 from app.services.aggregator import Aggregator
 
-# Configure structured logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -47,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load all models and validate readiness on startup."""
+    """Load all artifacts and validate readiness on startup."""
     settings = get_settings()
     logger.info(
         "ML Orchestrator starting — version=%s env=%s",
@@ -55,13 +56,29 @@ async def lifespan(app: FastAPI):
         settings.app_env,
     )
 
-    # ── Instantiate and load model wrappers ────────────────────────────────────
-    model1 = Model1Wrapper(settings.model_1_path)
-    model2 = Model2Wrapper(settings.model_2_path)
-    model3 = Model3Wrapper(settings.model_3_path)
-    model4 = Model4Wrapper(settings.model_4_path)
-    model5 = Model5Wrapper(settings.model_5_path)
-    model6 = Model6Wrapper(settings.model_6_path)
+    # ── Load all 15 pkl artifacts via shared ModelArtifactStore ───────────────
+    store = ModelArtifactStore(models_dir=settings.models_dir)
+    store.load()
+
+    missing = store.missing_artifacts()
+    if missing:
+        logger.warning(
+            "Missing ML artifacts (%d): %s — wrappers will use heuristic fallback",
+            len(missing), missing,
+        )
+    else:
+        logger.info(
+            "All %d ML artifacts loaded from %s",
+            store.loaded_count(), settings.models_dir,
+        )
+
+    # ── Instantiate model wrappers with injected store ─────────────────────────
+    model1 = Model1Wrapper(store=store)
+    model2 = Model2Wrapper(store=store)
+    model3 = Model3Wrapper(store=store)
+    model4 = Model4Wrapper(store=store)
+    model5 = Model5Wrapper(store=store)
+    model6 = Model6Wrapper(store=store)
 
     for wrapper in [model1, model2, model3, model4, model5, model6]:
         try:
@@ -72,9 +89,8 @@ async def lifespan(app: FastAPI):
     # ── Instantiate CP-SAT wrapper ─────────────────────────────────────────────
     cp_sat = CPSATWrapper(max_runtime_s=settings.cp_sat_max_runtime_s)
 
-    # ── Validate component readiness ───────────────────────────────────────────
+    # ── Log component readiness summary ───────────────────────────────────────
     from app.api.schemas.common import ComponentName, ComponentStatus
-    from app.orchestrator.dependencies import validate_component_readiness
 
     statuses = {
         ComponentName.ORCHESTRATOR: ComponentStatus.READY,
@@ -87,14 +103,22 @@ async def lifespan(app: FastAPI):
         ComponentName.CP_SAT: cp_sat.health().status,
     }
 
-    unready = [name for name, status in statuses.items() if status != ComponentStatus.READY]
-    if unready:
-        logger.warning(
-            "Components not ready: %s — service will start but orchestration may fail",
-            [n.value for n in unready],
+    ready = [n.value for n, s in statuses.items() if s == ComponentStatus.READY]
+    degraded = [n.value for n, s in statuses.items() if s == ComponentStatus.DEGRADED]
+    not_ready = [n.value for n, s in statuses.items() if s == ComponentStatus.NOT_READY]
+
+    logger.info("Component status — READY: %s", ready)
+    if degraded:
+        logger.warning("DEGRADED (heuristic fallback): %s", degraded)
+    if not_ready:
+        logger.error("NOT_READY (unavailable): %s", not_ready)
+
+    if not degraded and not not_ready:
+        logger.info("All 8 components are READY — using real ML artifacts")
+    elif not_ready:
+        logger.error(
+            "Service starting with NOT_READY components — orchestration requests may fail"
         )
-    else:
-        logger.info("All 8 components are READY")
 
     # ── Wire up dependencies ───────────────────────────────────────────────────
     pipeline = OrchestratorPipeline(
@@ -105,12 +129,14 @@ async def lifespan(app: FastAPI):
         model5=model5,
         model6=model6,
         cp_sat=cp_sat,
+        store=store,
     )
     aggregator = Aggregator()
     orchestrator = Orchestrator(pipeline=pipeline, aggregator=aggregator)
 
     # ── Store on app.state ─────────────────────────────────────────────────────
     app.state.settings = settings
+    app.state.artifact_store = store
     app.state.model1 = model1
     app.state.model2 = model2
     app.state.model3 = model3
@@ -148,7 +174,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # ── CORS (only used if direct browser access is needed in development) ─────
+    # ── CORS (only used in development) ───────────────────────────────────────
     if settings.app_env == "development":
         app.add_middleware(
             CORSMiddleware,

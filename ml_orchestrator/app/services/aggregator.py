@@ -290,7 +290,25 @@ def _compute_affected_traffic(
 
 
 def _overlaps(start1: str, end1: str, start2: str, end2: str) -> bool:
-    return start1 < end2 and start2 < end1
+    """
+    Check if time interval [start1, end1) overlaps [start2, end2).
+    Uses timezone-aware datetime comparison — string comparison is NOT used
+    because different offsets representing the same moment compare incorrectly.
+    """
+    from datetime import datetime, timezone
+
+    def _parse(s: str) -> datetime:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+
+    try:
+        return _parse(start1) < _parse(end2) and _parse(start2) < _parse(end1)
+    except Exception:
+        # Fallback to string comparison if parsing fails
+        return start1 < end2 and start2 < end1
+
 
 
 def _collect_warnings(
@@ -314,7 +332,11 @@ def _collect_warnings(
 def _ensure_seven_components(results: List[ComponentResult]) -> List[ComponentResult]:
     """
     Guarantee exactly 7 component results (MODEL_1..MODEL_6 + CP_SAT)
-    as required by the response schema. Missing entries get a default SUCCEEDED.
+    as required by the response schema.
+
+    IMPORTANT: Missing entries are reported as FAILED (not SUCCEEDED).
+    Silently fabricating SUCCEEDED for missing components would mask real
+    pipeline failures and give the backend a false impression of health.
     """
     from app.api.schemas.common import PipelineComponentStatus
 
@@ -329,10 +351,14 @@ def _ensure_seven_components(results: List[ComponentResult]) -> List[ComponentRe
         if name in present:
             final.append(present[name])
         else:
+            # Component is missing from pipeline results — report as FAILED,
+            # not SUCCEEDED. The caller (build_response) will detect any FAILED
+            # component and set the plan status to NO_FEASIBLE_SOLUTION.
             final.append(ComponentResult(
                 name=name,
-                status=PipelineComponentStatus.SUCCEEDED,
+                status=PipelineComponentStatus.FAILED,
                 durationMs=0,
                 version=None,
             ))
     return final
+

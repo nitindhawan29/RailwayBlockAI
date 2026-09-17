@@ -1,51 +1,67 @@
 """
-app/models/model_1/wrapper.py — Model 1: Track Defect / Risk Estimation.
+app/models/model_1/wrapper.py — Model 1: Priority Engine.
 
-Responsibility: Assign a normalized risk score (0.0–1.0) to each maintenance
-task based on asset condition, defect severity, inspection recency, and
-historical overrun patterns.
+Real model: priority_model.pkl + priority_features.pkl
+Output: priority_score (0–100 regression), priority_class, priority_weight for CP-SAT.
 
-This score is consumed internally by the CP-SAT objective function to
-weight task scheduling priority.
+Feature derivation (V1 contract sources):
+  department_encoded      ← task.department           (LabelEncoder)
+  work_type_encoded       ← task.workType             (LabelEncoder; "Other" if unseen)
+  defect_severity_encoded ← task.defectSeverity       (LabelEncoder)
+  overdue_days            ← max(0, (requestedAt - dueDate).days)
+  days_since_last_maint   ← (requestedAt - asset.lastMaintenanceAt).days; default 180
+  traffic_load            ← section_traffic artifact: pass_count×avg_pass_occ +
+                            freight_count×avg_freight_occ; default 0
+  length_km               ← SectionRecord.distanceKm or sections_df lookup; default 10
+  line_type_encoded       ← sections_df[line_type] → LabelEncoder; default "Double"
+  electrified_encoded     ← sections_df[electrified] → LabelEncoder; default "Yes"
+  tower_wagon_required    ← int(task.towerWagonRequired)
 
-ML CONFIRMATION REQUIRED: Actual model semantics, feature names, and
-dependency graph are internal ML decisions per Section 27.
+Health:
+  READY   — artifact loaded and inference live
+  DEGRADED — heuristic fallback active (artifact not loaded)
+  NOT_READY — required artifact missing (won't serve)
 """
 
 from __future__ import annotations
 
 import logging
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from app.api.schemas.common import ComponentName, ComponentStatus, DefectSeverity
+import pandas as pd
+
+from app.api.schemas.common import ComponentStatus
 
 logger = logging.getLogger(__name__)
 
 
-# ── Internal DTOs (never serialized to external JSON) ─────────────────────────
+# ── Internal DTOs ─────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
 class Model1Input:
-    """Feature vector extracted from the canonical request for Model 1."""
+    """Pre-derived feature vector for Model 1 Priority Engine."""
     task_id: str
-    defect_severity: str          # LOW / MEDIUM / HIGH / CRITICAL
-    inspection_score: Optional[float]   # 0..100; None if unavailable
-    condition: Optional[str]            # GOOD / FAIR / POOR / CRITICAL
-    days_since_inspection: Optional[float]
-    days_since_maintenance: Optional[float]
-    historical_overrun_rate: float      # 0.0..1.0 derived from historicalBlocks
-    trains_affected_avg: float          # average from historicalBlocks
+    department: str              # raw string — encoding done in wrapper
+    work_type: str
+    defect_severity: str
+    overdue_days: float          # max(0, (requestedAt - dueDate).days)
+    days_since_last_maintenance: float
+    traffic_load: float          # from section_traffic artifact
+    length_km: float
+    line_type: str               # from sections_df artifact
+    electrified: str             # from sections_df artifact
+    tower_wagon_required: int    # 0 or 1
 
 
 @dataclass(frozen=True)
 class Model1Output:
-    """Risk estimate produced by Model 1 for a single task."""
     task_id: str
-    risk_score: float        # 0.0 (negligible) – 1.0 (critical)
-    priority_weight: float   # derived from risk_score; used in CP-SAT objective
+    priority_score: float        # 0.0 – 100.0 (model output)
+    priority_class: str          # LOW / MEDIUM / HIGH / CRITICAL
+    priority_weight: float       # priority_score / 10.0 → 0–10 for CP-SAT objective
+    risk_score: float            # priority_score / 100.0 (legacy compat for pipeline)
 
 
 @dataclass
@@ -55,126 +71,118 @@ class ComponentHealth:
     version: Optional[str]
 
 
-# ── Severity → numeric mapping ────────────────────────────────────────────────
-
-_SEVERITY_WEIGHT = {
-    DefectSeverity.LOW: 0.2,
-    DefectSeverity.MEDIUM: 0.45,
-    DefectSeverity.HIGH: 0.75,
-    DefectSeverity.CRITICAL: 1.0,
-}
-
-_CONDITION_PENALTY = {
-    "GOOD": 0.0,
-    "FAIR": 0.15,
-    "POOR": 0.35,
-    "CRITICAL": 0.5,
-}
-
-
 # ── Wrapper ────────────────────────────────────────────────────────────────────
 
 class Model1Wrapper:
     """
-    Adapter for Model 1 — Track Defect / Risk Estimation.
+    Adapter for Model 1 — Priority Engine.
 
-    If MODEL_1_PATH is set and the artifact exists, the real model artifact
-    is loaded. Otherwise a calibrated heuristic fallback is used so the
-    service operates without trained weights.
+    Requires an injected ModelArtifactStore. Reports READY when the real
+    artifact is loaded, DEGRADED when using calibrated heuristic fallback.
     """
 
     MODEL_NAME = "MODEL_1"
-    VERSION = "heuristic-v1"
+    _ARTIFACT_KEYS = ("priority_model", "priority_features")
 
-    def __init__(self, model_path: Optional[Path] = None) -> None:
-        self._model_path = model_path
+    def __init__(self, store=None) -> None:
+        self._store = store
         self._loaded = False
-        self._model = None  # placeholder for real model object
+        self._using_real_model = False
+        self.VERSION = "heuristic-v1"
 
     def load(self) -> None:
-        """Load model artifact. Falls back gracefully when path is not provided."""
-        if self._model_path and self._model_path.exists():
-            logger.info("MODEL_1 loading artifact from %s", self._model_path)
-            # TODO: replace with actual model loading, e.g.:
-            # import joblib; self._model = joblib.load(self._model_path)
-            self.VERSION = f"artifact:{self._model_path.name}"
-        else:
-            if self._model_path:
-                logger.warning(
-                    "MODEL_1 artifact path %s not found; using heuristic fallback",
-                    self._model_path,
-                )
+        """Check artifact availability and configure inference mode."""
+        if self._store is not None:
+            all_ok = all(self._store.is_loaded(k) for k in self._ARTIFACT_KEYS)
+            if all_ok:
+                self._using_real_model = True
+                self.VERSION = "priority-v1"
+                logger.info("MODEL_1 using real artifact: priority_model.pkl")
             else:
-                logger.info("MODEL_1 no artifact path configured; using heuristic fallback")
+                missing = [k for k in self._ARTIFACT_KEYS if not self._store.is_loaded(k)]
+                logger.warning("MODEL_1 artifacts missing %s; using heuristic fallback", missing)
+                self.VERSION = "heuristic-v1-fallback"
+        else:
+            logger.warning("MODEL_1 no artifact store injected; using heuristic fallback")
+            self.VERSION = "heuristic-v1-fallback"
         self._loaded = True
 
     def predict(self, inputs: List[Model1Input]) -> List[Model1Output]:
-        """
-        Run risk estimation for a list of tasks.
-        Returns one Model1Output per input in the same order.
-        """
         if not self._loaded:
             raise RuntimeError("Model1Wrapper.load() must be called before predict()")
-
-        results: List[Model1Output] = []
-        for inp in inputs:
-            risk = self._heuristic_risk(inp)
-            results.append(Model1Output(
-                task_id=inp.task_id,
-                risk_score=min(max(risk, 0.0), 1.0),
-                priority_weight=self._to_priority_weight(risk),
-            ))
-        return results
+        if self._using_real_model:
+            return self._predict_real(inputs)
+        return self._predict_heuristic(inputs)
 
     def health(self) -> ComponentHealth:
-        return ComponentHealth(
-            name=self.MODEL_NAME,
-            status=ComponentStatus.READY if self._loaded else ComponentStatus.NOT_READY,
-            version=self.VERSION,
-        )
-
-    # ── Heuristic implementation ────────────────────────────────────────────────
-
-    def _heuristic_risk(self, inp: Model1Input) -> float:
-        """
-        Calibrated heuristic risk score.
-        Combines severity, condition, inspection recency, and historical patterns.
-        This is intentionally transparent so the ML team can replace it with
-        a trained model without changing the interface.
-        """
-        score = 0.0
-
-        # Defect severity contributes 40 %
-        try:
-            severity = DefectSeverity(inp.defect_severity)
-            score += 0.40 * _SEVERITY_WEIGHT.get(severity, 0.5)
-        except ValueError:
-            score += 0.40 * 0.5
-
-        # Asset condition contributes 20 %
-        score += 0.20 * _CONDITION_PENALTY.get(inp.condition or "GOOD", 0.15)
-
-        # Inspection score (inverted — low score = higher risk) 15 %
-        if inp.inspection_score is not None:
-            score += 0.15 * (1.0 - inp.inspection_score / 100.0)
+        if not self._loaded:
+            status = ComponentStatus.NOT_READY
+        elif self._using_real_model:
+            status = ComponentStatus.READY
         else:
-            score += 0.15 * 0.5  # neutral if unknown
+            status = ComponentStatus.DEGRADED
+        return ComponentHealth(name=self.MODEL_NAME, status=status, version=self.VERSION)
 
-        # Recency of inspection (> 60 days → higher risk) 10 %
-        if inp.days_since_inspection is not None:
-            score += 0.10 * min(inp.days_since_inspection / 180.0, 1.0)
-        else:
-            score += 0.10 * 0.3
+    # ── Real model inference ──────────────────────────────────────────────────
 
-        # Historical overrun rate 10 %
-        score += 0.10 * inp.historical_overrun_rate
+    def _predict_real(self, inputs: List[Model1Input]) -> List[Model1Output]:
+        model = self._store.get("priority_model")
+        features = self._store.get("priority_features")
+        results = []
+        for inp in inputs:
+            try:
+                row = self._build_row(inp)
+                df = pd.DataFrame([row])[features]
+                score = float(model.predict(df)[0])
+                score = max(0.0, min(100.0, score))
+            except Exception as exc:
+                logger.error("MODEL_1 real inference failed for %s: %s — using heuristic", inp.task_id, exc)
+                score = self._heuristic_score(inp)
+            results.append(self._make_output(inp.task_id, score))
+        return results
 
-        # Average trains affected (normalized to [0,1] capped at 10) 5 %
-        score += 0.05 * min(inp.trains_affected_avg / 10.0, 1.0)
+    def _build_row(self, inp: Model1Input) -> dict:
+        store = self._store
+        return {
+            "department_encoded": store.encode_categorical_or_default("department", inp.department, "ENGINEERING"),
+            "work_type_encoded": store.encode_categorical_or_default("work_type", inp.work_type, "Other"),
+            "defect_severity_encoded": store.encode_categorical_or_default("defect_severity", inp.defect_severity, "MEDIUM"),
+            "overdue_days": inp.overdue_days,
+            "days_since_last_maintenance": inp.days_since_last_maintenance,
+            "traffic_load": inp.traffic_load,
+            "length_km": inp.length_km,
+            "line_type_encoded": store.encode_categorical_or_default("line_type", inp.line_type, "Double"),
+            "electrified_encoded": store.encode_categorical_or_default("electrified", inp.electrified, "Yes"),
+            "tower_wagon_required": inp.tower_wagon_required,
+        }
 
-        return score
+    # ── Heuristic fallback (DEGRADED mode) ────────────────────────────────────
+
+    def _predict_heuristic(self, inputs: List[Model1Input]) -> List[Model1Output]:
+        return [self._make_output(inp.task_id, self._heuristic_score(inp)) for inp in inputs]
+
+    def _heuristic_score(self, inp: Model1Input) -> float:
+        """Calibrated heuristic producing a 0–100 score."""
+        _SEV = {"LOW": 10, "MEDIUM": 35, "HIGH": 65, "CRITICAL": 90}
+        base = _SEV.get(inp.defect_severity.upper(), 35)
+        base += min(inp.overdue_days / 3.0, 10.0)
+        base += min(inp.days_since_last_maintenance / 30.0, 10.0)
+        return min(max(base, 0.0), 100.0)
 
     @staticmethod
-    def _to_priority_weight(risk: float) -> float:
-        """Map risk score to a CP-SAT objective priority weight (1 = lowest, 10 = highest)."""
-        return 1.0 + 9.0 * risk
+    def _make_output(task_id: str, score: float) -> Model1Output:
+        if score >= 75.0:
+            cls = "CRITICAL"
+        elif score >= 50.0:
+            cls = "HIGH"
+        elif score >= 25.0:
+            cls = "MEDIUM"
+        else:
+            cls = "LOW"
+        return Model1Output(
+            task_id=task_id,
+            priority_score=round(score, 2),
+            priority_class=cls,
+            priority_weight=score / 10.0,
+            risk_score=score / 100.0,
+        )

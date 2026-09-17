@@ -1,0 +1,16 @@
+# Railway ML Orchestrator — Gitignore
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.env
+*.env.local
+.coverage
+htmlcov/
+.mypy_cache/
+*.log

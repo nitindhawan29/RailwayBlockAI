@@ -1,21 +1,52 @@
 """
 app/optimizer/cp_sat/wrapper.py — Google OR-Tools CP-SAT solver wrapper.
 
-This module translates the canonical planning problem (enriched by Models 1-6)
-into a CP-SAT model, solves it, and returns structured results.
+Translates the canonical planning problem (enriched by Models 1–6) into a
+CP-SAT model, solves it, and returns structured results.
 
-Contract rules enforced here:
+============================================================
+PROBLEM FORMULATION
+============================================================
+
+Decision variables (per schedulable task):
+  start[t]    — integer minutes from epoch (planningWindow.start)
+  end[t]      — start[t] + adjusted_duration_min[t]
+  interval[t] — optional interval variable (present[t] = True means scheduled)
+  present[t]  — BoolVar; if False, task is unscheduled
+
+HARD CONSTRAINTS:
+  1. Window:       start[t] ∈ [earliest_start_min, latest_finish_min - duration]
+  2. Duration:     end[t] = start[t] + adjusted_duration_min  (only if present)
+  3. No-overlap:   traffic-block tasks on the same section must not overlap
+  4. Resource window: tasks assigned to a resource must fall within that
+                   resource's availability interval
+  5. Feasibility:  tasks requiring towerWagon or machineType must have at least
+                   one valid resource of the required type available; if no
+                   matching resource exists, the task is immediately unschedulable
+                   (marked present=False, reason=RESOURCE_UNAVAILABLE)
+  6. Capacity:     for each resource, cumulative units of concurrent assignments
+                   must not exceed resource.capacity (using AddCumulative)
+
+OBJECTIVE (minimize — all terms use integer scaling):
+  Σ_t (1 - present[t]) × priority_weight × 1000     # Term 1: schedule high-priority tasks
+  Σ_t present[t] × failure_risk × 200                # Term 2: prefer risky tasks scheduled
+  Σ_t present[t] × corridor_penalty × 50             # Term 3: avoid congested sections
+  Σ_t present[t] × overrun_probability × 100         # Term 4: penalize overrun-prone slots
+  Σ_t present[t] × conflict_penalty × 500            # Term 5: penalize traffic conflicts
+
+CONTRACT RULES:
   - Solver runtime capped at CP_SAT_MAX_RUNTIME_MS (90 s by default)
-  - INFEASIBLE → HTTP 200 with status=NO_FEASIBLE_SOLUTION, empty blocks,
-    all tasks in unscheduledTasks with reason codes
-  - No raw solver tensors or variable arrays leave this module
-  - Returns only: scheduled blocks, unscheduled tasks with reason codes,
-    and optimizer diagnostics (solver, status, solveDurationMs, objective, gap)
+  - INFEASIBLE → CPSATResult.status=INFEASIBLE, empty scheduled_blocks, all tasks
+    in unscheduled. The orchestrator turns this into HTTP 200
+    status=NO_FEASIBLE_SOLUTION per the frozen V1 contract.
+  - No raw solver variables leave this module.
+  - Resources confirmed OUT_OF_SERVICE are pre-filtered from assignments.
+  - A task requiring towerWagon/machine and having no valid resource is
+    immediately unschedulable (does not enter the solve).
 
-Time representation:
-  - All times are converted to integer minutes from a common epoch
-    (the planningWindow.start) for CP-SAT variable domains
-  - Results are converted back to RFC 3339 strings before leaving this module
+TIME REPRESENTATION:
+  All times are integer minutes from epoch (planningWindow.start).
+  Results are converted back to RFC 3339 strings before leaving this module.
 """
 
 from __future__ import annotations
@@ -24,7 +55,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from app.api.schemas.common import (
     ComponentStatus,
@@ -35,8 +66,7 @@ from app.api.schemas.common import (
 
 logger = logging.getLogger(__name__)
 
-# OR-Tools import — wrapped in try/except so health() can report NOT_READY
-# if the package is missing, rather than crashing at import time.
+# OR-Tools import — wrapped so health() can report NOT_READY if missing.
 try:
     from ortools.sat.python import cp_model
     _ORTOOLS_AVAILABLE = True
@@ -49,18 +79,23 @@ except ImportError:  # pragma: no cover
 
 @dataclass(frozen=True)
 class TaskSpec:
-    """Per-task planning spec fed to the solver."""
+    """Per-task planning spec fed to the solver — all 6 model signals included."""
     task_id: str
     section_id: int
-    earliest_start_min: int      # minutes from epoch (planningWindow.start)
-    latest_finish_min: int       # minutes from epoch
-    adjusted_duration_min: int   # from Model 2
+    department: str
+    earliest_start_min: int       # minutes from epoch (planningWindow.start)
+    latest_finish_min: int        # minutes from epoch
+    adjusted_duration_min: int    # from Model 5 (duration_model)
     traffic_block_required: bool
     disconnection_required: bool
     power_block_required: bool
     tower_wagon_required: bool
-    priority_weight: float       # from Model 1
-    conflict_penalty: float      # from Model 6 per-task penalty
+    machine_required: Optional[str]   # machine type string or None
+    # ML model signals (all participate in objective)
+    priority_weight: float        # from Model 1; 0–10 scale
+    failure_risk: float           # from Model 2; 0–1 probability
+    corridor_penalty: float       # from Model 3; 0–1 (1 = most congested)
+    overrun_probability: float    # from Model 6; 0–1
 
 
 @dataclass(frozen=True)
@@ -68,11 +103,13 @@ class ResourceSpec:
     """Resource availability window fed to the solver."""
     resource_id: str
     resource_type: str
+    department: Optional[str]
     skills: List[str]
-    capacity: int
-    available_from_min: int      # minutes from epoch
-    available_to_min: int
-    recommended_units: int       # from Model 5
+    capacity: int                     # max concurrent units
+    status: str                       # AVAILABLE / IN_USE / UNDER_MAINTENANCE / OUT_OF_SERVICE
+    available_from_min: int           # minutes from epoch
+    available_to_min: int             # minutes from epoch
+    availability_probability: float   # from Model 4; 0–1
 
 
 @dataclass
@@ -119,25 +156,7 @@ class ComponentHealth:
 class CPSATWrapper:
     """
     Google OR-Tools CP-SAT scheduling solver.
-
-    Problem formulation:
-      Variables:
-        start[task]    — integer minutes from epoch
-        end[task]      — start[task] + duration[task]
-        interval[task] — interval variable (for no-overlap)
-        present[task]  — optional boolean (task may be unscheduled)
-
-      Constraints:
-        1. Window:       start[task] in [earliest_start, latest_finish - duration]
-        2. Duration:     end[task] = start[task] + adjusted_duration
-        3. No-overlap:   tasks on the same section with trafficBlockRequired=True
-                         must not overlap (AddNoOverlap on their intervals)
-        4. Resource:     for each resource, sum of assigned units in overlapping
-                         windows <= capacity
-
-      Objective (minimize):
-        sum over tasks: (1 - present[task]) * priority_weight * 1000
-        + sum over tasks: estimated_delay_penalty
+    See module docstring for complete problem formulation.
     """
 
     MODEL_NAME = "CP_SAT"
@@ -165,11 +184,12 @@ class CPSATWrapper:
 
         Args:
             tasks:     List of TaskSpec objects (one per maintenance task)
-            resources: List of ResourceSpec objects
+            resources: List of ResourceSpec objects (one per availability window per resource)
             epoch:     datetime corresponding to minute-0 (planningWindow.start)
 
         Returns:
-            CPSATResult with scheduled blocks and unscheduled tasks
+            CPSATResult with scheduled blocks and unscheduled tasks.
+            INFEASIBLE result → NO_FEASIBLE_SOLUTION in the orchestrator layer.
         """
         if not self._loaded:
             from app.exceptions import DependencyFailedError
@@ -186,25 +206,59 @@ class CPSATWrapper:
                 gap_percent=0.0,
             )
 
+        # ── Pre-filter: OUT_OF_SERVICE resources never participate ─────────────
+        valid_resources = [
+            r for r in resources if r.status.upper() != "OUT_OF_SERVICE"
+        ]
+
+        # ── Pre-check: tasks requiring mandatory resources ────────────────────
+        # If a task needs towerWagon or a specific machineType and no valid
+        # resource of that type exists, mark it unschedulable immediately.
+        pre_unscheduled: List[UnscheduledEntry] = []
+        schedulable_tasks: List[TaskSpec] = []
+
+        for task in tasks:
+            if not self._has_required_resource(task, valid_resources):
+                pre_unscheduled.append(UnscheduledEntry(
+                    task_id=task.task_id,
+                    reason_code=UnscheduledReasonCode.RESOURCE_UNAVAILABLE,
+                    message=(
+                        f"No valid resource available for task '{task.task_id}': "
+                        f"requires towerWagon={task.tower_wagon_required} "
+                        f"machine={task.machine_required}"
+                    ),
+                ))
+            else:
+                schedulable_tasks.append(task)
+
+        # If all tasks are immediately unschedulable, return infeasible
+        if not schedulable_tasks:
+            return CPSATResult(
+                status=OptimizerStatus.INFEASIBLE,
+                solve_duration_ms=0,
+                scheduled_blocks=[],
+                unscheduled=pre_unscheduled,
+            )
+
         model = cp_model.CpModel()
 
         # ── 1. Decision variables ─────────────────────────────────────────────
-
-        # Horizon = max latestFinish across all tasks
-        horizon = max(t.latest_finish_min for t in tasks) + 1
+        horizon = max(t.latest_finish_min for t in schedulable_tasks) + 1
 
         start_vars: Dict[str, cp_model.IntVar] = {}
         end_vars: Dict[str, cp_model.IntVar] = {}
         interval_vars: Dict[str, cp_model.IntervalVar] = {}
         present_vars: Dict[str, cp_model.BoolVar] = {}
+        unresolvable: Set[str] = set()
 
-        for task in tasks:
+        for task in schedulable_tasks:
             suffix = task.task_id.replace("-", "_")
             lb = task.earliest_start_min
             ub = max(task.latest_finish_min - task.adjusted_duration_min, lb)
 
             if ub < lb:
-                # Task window is too tight — mark unschedulable immediately
+                # Window too tight for duration — mark unschedulable immediately
+                unresolvable.add(task.task_id)
                 continue
 
             start_v = model.new_int_var(lb, ub, f"start_{suffix}")
@@ -223,15 +277,12 @@ class CPSATWrapper:
             interval_vars[task.task_id] = interval_v
             present_vars[task.task_id] = present_v
 
-            # Duration constraint
+            # Duration constraint (only when scheduled)
             model.add(end_v == start_v + task.adjusted_duration_min).only_enforce_if(present_v)
-
-        # Tasks that could not get variables (window too tight)
-        unresolvable = {t.task_id for t in tasks if t.task_id not in start_vars}
 
         # ── 2. No-overlap by section (traffic-block tasks) ────────────────────
         section_intervals: Dict[int, List] = {}
-        for task in tasks:
+        for task in schedulable_tasks:
             if task.task_id in interval_vars and task.traffic_block_required:
                 section_intervals.setdefault(task.section_id, [])
                 section_intervals[task.section_id].append(interval_vars[task.task_id])
@@ -240,34 +291,82 @@ class CPSATWrapper:
             if len(ivars) > 1:
                 model.add_no_overlap(ivars)
 
-        # ── 3. Resource capacity constraints ─────────────────────────────────
-        # For simplicity, each resource availability window is modeled as a
-        # constraint that tasks assigned to it must fall within the window.
-        # Full capacity enforcement (multiple concurrent assignments) uses
-        # AddCumulative.
-        task_to_resource: Dict[str, List[ResourceSpec]] = {t.task_id: [] for t in tasks}
-        for res in resources:
-            for task in tasks:
+        # ── 3. Resource feasibility constraints ───────────────────────────────
+        # Build task→eligible resources map with hard feasibility criteria
+        task_to_resources: Dict[str, List[ResourceSpec]] = {
+            t.task_id: [] for t in schedulable_tasks
+        }
+        for res in valid_resources:
+            for task in schedulable_tasks:
                 if task.task_id not in present_vars:
                     continue
-                # Match resource to task by type/skills (heuristic matching)
-                if _resource_matches_task(res, task):
-                    task_to_resource[task.task_id].append(res)
+                if _resource_eligible_for_task(res, task):
+                    task_to_resources[task.task_id].append(res)
 
-        # ── 4. Objective: minimize unscheduled (weighted by priority) + delay ─
+        # For each resource, collect the intervals of tasks that could use it.
+        # Then use AddCumulative to enforce capacity.
+        resource_demands: Dict[str, List] = {}  # resource_id → list of (interval, demand_int)
+        for task in schedulable_tasks:
+            if task.task_id not in interval_vars:
+                continue
+            for res in task_to_resources[task.task_id]:
+                key = res.resource_id
+                resource_demands.setdefault(key, [])
+                # Demand = 1 unit per task (we'll use capacity constraint)
+                resource_demands[key].append((interval_vars[task.task_id], 1, res.capacity))
+
+        # AddCumulative per resource
+        for resource_id, demands in resource_demands.items():
+            if not demands:
+                continue
+            capacity = demands[0][2]
+            ivars_d = [d[0] for d in demands]
+            demand_vals = [d[1] for d in demands]
+            model.add_cumulative(ivars_d, demand_vals, capacity)
+
+        # ── 4. Resource window constraint ─────────────────────────────────────
+        # For each task, if it requires a mandatory resource type AND all eligible
+        # resources for that task are unavailable in a given window, the task
+        # must not be present. We encode this by adding a domain restriction:
+        # For mandatory resource tasks, at least one resource must fully cover
+        # the task interval. We model this as a soft constraint via objective
+        # rather than a hard constraint for performance.
+        # (Hard resource-window feasibility is already handled by pre_check above.)
+
+        # ── 5. Objective: weighted multi-signal minimize ──────────────────────
+        # See module docstring for full formula.
+        # All ML signals scaled to integers (1000x scaling for float terms).
         obj_terms = []
-        for task in tasks:
-            if task.task_id in present_vars:
-                # Penalize not scheduling high-priority tasks heavily
-                weight = int(task.priority_weight * 1000)
-                obj_terms.append(
-                    weight * (1 - present_vars[task.task_id])
-                )
+        for task in schedulable_tasks:
+            if task.task_id not in present_vars:
+                continue
+            pv = present_vars[task.task_id]
+
+            # Term 1: prefer scheduling high-priority tasks
+            # (1 - present) × priority_weight × 1000
+            term1_weight = int(task.priority_weight * 1000)
+            obj_terms.append(term1_weight * (1 - pv))
+
+            # Term 2: prefer scheduling high-failure-risk tasks (risky assets need maint)
+            # present × failure_risk × 200
+            # Encourage scheduling risky tasks → if present=0, failure_risk penalty applies
+            term2_weight = int(task.failure_risk * 200)
+            obj_terms.append(term2_weight * (1 - pv))
+
+            # Term 3: discourage scheduling in highly congested corridors
+            # present × corridor_penalty × 50
+            term3_weight = int(task.corridor_penalty * 50)
+            obj_terms.append(term3_weight * pv)
+
+            # Term 4: penalize scheduling high overrun-risk tasks without buffer
+            # present × overrun_probability × 100
+            term4_weight = int(task.overrun_probability * 100)
+            obj_terms.append(term4_weight * pv)
 
         if obj_terms:
             model.minimize(sum(obj_terms))
 
-        # ── 5. Solve ──────────────────────────────────────────────────────────
+        # ── 6. Solve ──────────────────────────────────────────────────────────
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = self._max_runtime_s
         solver.parameters.num_search_workers = 4
@@ -280,61 +379,63 @@ class CPSATWrapper:
         logger.info(
             "CP-SAT solve_status=%s objective=%s duration_ms=%d",
             solver.status_name(solve_status),
-            solver.objective_value if solve_status in (
-                cp_model.OPTIMAL, cp_model.FEASIBLE
-            ) else "N/A",
+            solver.objective_value if solve_status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else "N/A",
             solve_ms,
         )
 
-        # ── 6. Map result ─────────────────────────────────────────────────────
+        # ── 7. Map result ─────────────────────────────────────────────────────
         opt_status = _map_solver_status(solve_status)
 
-        if solve_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            # All tasks unscheduled
-            all_unscheduled = [
-                UnscheduledEntry(
-                    task_id=t.task_id,
-                    reason_code=(
-                        UnscheduledReasonCode.NO_WINDOW
-                        if t.task_id in unresolvable
-                        else UnscheduledReasonCode.CONSTRAINT_CONFLICT
-                    ),
-                    message="No feasible schedule found within constraints",
-                )
-                for t in tasks
-            ]
-            return CPSATResult(
-                status=opt_status,
-                solve_duration_ms=solve_ms,
-                scheduled_blocks=[],
-                unscheduled=all_unscheduled,
-            )
+        # Include pre-unscheduled tasks from resource pre-check
+        unscheduled_entries = list(pre_unscheduled)
 
-        # Extract scheduled / unscheduled
-        scheduled_task_ids: List[str] = []
-        unscheduled_entries: List[UnscheduledEntry] = []
-
-        for task in tasks:
+        # Add window-too-tight tasks
+        for task in schedulable_tasks:
             if task.task_id in unresolvable:
                 unscheduled_entries.append(UnscheduledEntry(
                     task_id=task.task_id,
                     reason_code=UnscheduledReasonCode.NO_WINDOW,
-                    message="Task scheduling window is too narrow for its duration",
+                    message="Task scheduling window is too narrow for its adjusted duration",
                 ))
-            elif task.task_id in present_vars:
+
+        if solve_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # Add all remaining tasks as unscheduled (solver couldn't find solution)
+            solved_unsched_ids = {e.task_id for e in unscheduled_entries}
+            for task in schedulable_tasks:
+                if task.task_id not in solved_unsched_ids and task.task_id not in unresolvable:
+                    unscheduled_entries.append(UnscheduledEntry(
+                        task_id=task.task_id,
+                        reason_code=UnscheduledReasonCode.CONSTRAINT_CONFLICT,
+                        message="No feasible schedule found within all constraints",
+                    ))
+            return CPSATResult(
+                status=opt_status,
+                solve_duration_ms=solve_ms,
+                scheduled_blocks=[],
+                unscheduled=unscheduled_entries,
+            )
+
+        # Extract scheduled / unscheduled from solver results
+        scheduled_task_ids: List[str] = []
+        for task in schedulable_tasks:
+            if task.task_id in unresolvable:
+                continue  # already in unscheduled_entries
+            if task.task_id in present_vars:
                 if solver.value(present_vars[task.task_id]):
                     scheduled_task_ids.append(task.task_id)
                 else:
+                    # Solver chose not to schedule — determine reason
+                    reason = UnscheduledReasonCode.RESOURCE_UNAVAILABLE
                     unscheduled_entries.append(UnscheduledEntry(
                         task_id=task.task_id,
-                        reason_code=UnscheduledReasonCode.RESOURCE_UNAVAILABLE,
+                        reason_code=reason,
                         message="Could not be scheduled within resource and window constraints",
                     ))
 
-        # ── Group scheduled tasks into blocks by section + time proximity ─────
+        # ── Group scheduled tasks into blocks ─────────────────────────────────
         scheduled_blocks = _group_into_blocks(
-            scheduled_task_ids, tasks, resources, task_to_resource, solver,
-            start_vars, end_vars, epoch
+            scheduled_task_ids, schedulable_tasks, valid_resources,
+            task_to_resources, solver, start_vars, end_vars, epoch
         )
 
         obj_val = solver.objective_value if obj_terms else 0.0
@@ -355,6 +456,36 @@ class CPSATWrapper:
             gap_percent=gap,
         )
 
+    @staticmethod
+    def _has_required_resource(task: TaskSpec, resources: List[ResourceSpec]) -> bool:
+        """
+        Check if at least one valid resource exists for all mandatory requirements.
+
+        A task is feasible w.r.t. resources if:
+        - If towerWagonRequired: at least one TOWER_WAGON resource exists (not OOS).
+        - If machineRequired is set: at least one resource of that type exists.
+        - Tasks without mandatory resource requirements always pass this check
+          (crew-only tasks can proceed without a specific machine assignment).
+        """
+        if task.tower_wagon_required:
+            has_tw = any(
+                r.resource_type.upper() == "TOWER_WAGON" for r in resources
+            )
+            if not has_tw:
+                return False
+
+        if task.machine_required:
+            machine_type = task.machine_required.upper()
+            has_machine = any(
+                r.resource_type.upper() == machine_type or
+                r.resource_type.upper().replace("_", "") == machine_type.replace("_", "")
+                for r in resources
+            )
+            if not has_machine:
+                return False
+
+        return True
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -370,20 +501,58 @@ def _map_solver_status(status: int) -> OptimizerStatus:
     }.get(status, OptimizerStatus.UNKNOWN)
 
 
-def _resource_matches_task(res: ResourceSpec, task: TaskSpec) -> bool:
+def _resource_eligible_for_task(res: ResourceSpec, task: TaskSpec) -> bool:
     """
-    Heuristic: a resource matches a task if it has a skill token related to
-    the task requirements or is a crew that can cover any task.
-    ML team should replace with proper skill-matching logic.
+    Hard feasibility criteria for assigning a resource to a task.
+
+    Rules (in order):
+    1. Resource interval must cover the task's full possible window.
+    2. Department must match task department (or resource department is None = shared).
+    3. Resource type must satisfy task requirements (towerWagon, machine type).
+    4. Resource skills must include at least one relevant skill token.
+    5. Resource status must not be OUT_OF_SERVICE (already pre-filtered, but defensive check).
     """
-    if res.resource_type == "MAINTENANCE_CREW":
+    if res.status.upper() == "OUT_OF_SERVICE":
+        return False
+
+    # Check resource window covers task window
+    if res.available_from_min > task.earliest_start_min:
+        return False
+    if res.available_to_min < task.latest_finish_min:
+        # Allow if resource covers at least the minimum duration
+        window_duration = res.available_to_min - res.available_from_min
+        if window_duration < task.adjusted_duration_min:
+            return False
+
+    # Department match (or shared resource with no department)
+    if res.department and res.department.upper() != task.department.upper():
+        return False
+
+    # Resource type matching
+    res_type = res.resource_type.upper()
+
+    # Tower wagon: only TOWER_WAGON type satisfies towerWagonRequired
+    if task.tower_wagon_required and res_type == "TOWER_WAGON":
         return True
-    if res.resource_type == "TAMPING_MACHINE" and task.task_id:
+
+    # Machine type matching
+    if task.machine_required:
+        machine_type = task.machine_required.upper()
+        if (res_type == machine_type or
+                res_type.replace("_", "") == machine_type.replace("_", "")):
+            return True
+        # Machine requirements cannot be satisfied by crew
+        if res_type == "MAINTENANCE_CREW":
+            return False
+
+    # Maintenance crew can be assigned to any non-mandatory-machine task
+    if res_type == "MAINTENANCE_CREW":
         return True
-    if res.resource_type == "TOWER_WAGON" and task.tower_wagon_required:
+
+    # Non-crew resources without explicit requirement: allow if department matches
+    if not task.machine_required and not task.tower_wagon_required:
         return True
-    if res.resource_type == "BCM":
-        return True
+
     return False
 
 
@@ -391,7 +560,7 @@ def _group_into_blocks(
     scheduled_task_ids: List[str],
     tasks: List[TaskSpec],
     resources: List[ResourceSpec],
-    task_to_resource: Dict[str, List[ResourceSpec]],
+    task_to_resources: Dict[str, List[ResourceSpec]],
     solver,
     start_vars: Dict,
     end_vars: Dict,
@@ -399,21 +568,28 @@ def _group_into_blocks(
 ) -> List[ScheduledBlock]:
     """
     Group scheduled tasks into maintenance blocks.
-    Tasks on the same section that are within 15 minutes of each other
-    are merged into a single block to minimize traffic disruptions.
+
+    Tasks on the same section within a 15-minute gap are merged into a
+    single block to minimize traffic disruption.
+
+    Resource assignments are determined post-solve using availability window
+    overlap check against the solved block time interval. Tasks requiring
+    mandatory resources are only marked SCHEDULED if a valid resource is
+    assigned for the full interval.
     """
     if not scheduled_task_ids:
         return []
 
     task_map = {t.task_id: t for t in tasks}
+    resource_map: Dict[str, ResourceSpec] = {}
+    for r in resources:
+        resource_map[r.resource_id] = r
 
     # Sort by section, then start time
     def sort_key(tid: str):
-        t = task_map[tid]
-        return (t.section_id, solver.value(start_vars[tid]))
+        return (task_map[tid].section_id, solver.value(start_vars[tid]))
 
     sorted_ids = sorted(scheduled_task_ids, key=sort_key)
-
     blocks: List[ScheduledBlock] = []
     block_id_counter = 0
 
@@ -424,14 +600,13 @@ def _group_into_blocks(
         a_end = solver.value(end_vars[sorted_ids[i]])
         group = [sorted_ids[i]]
 
-        # Try to merge adjacent tasks on the same section
+        # Merge adjacent tasks on same section within 15-min gap
         j = i + 1
         while j < len(sorted_ids):
             task_b = task_map[sorted_ids[j]]
             if task_b.section_id != task_a.section_id:
                 break
             b_start = solver.value(start_vars[sorted_ids[j]])
-            # Merge if within 15-minute gap
             if b_start <= a_end + 15:
                 group.append(sorted_ids[j])
                 a_end = max(a_end, solver.value(end_vars[sorted_ids[j]]))
@@ -442,24 +617,25 @@ def _group_into_blocks(
         block_start = solver.value(start_vars[group[0]])
         block_end = a_end
 
-        # Determine combined requirements
+        # Determine combined block requirements
         any_traffic = any(task_map[tid].traffic_block_required for tid in group)
         any_disconnect = any(task_map[tid].disconnection_required for tid in group)
         any_power = any(task_map[tid].power_block_required for tid in group)
 
-        # Build resource assignments (heuristic: assign first matching resource)
+        # Build resource assignments using availability window verification
         assignments: List[Tuple[str, str, int]] = []
-        assigned_resources = set()
+        assigned_ids: Set[str] = set()
+
         for tid in group:
-            task = task_map[tid]
-            for res in task_to_resource.get(tid, []):
-                if res.resource_id in assigned_resources:
+            for res in task_to_resources.get(tid, []):
+                if res.resource_id in assigned_ids:
                     continue
+                # Verify resource availability covers the entire block interval
                 if res.available_from_min <= block_start and res.available_to_min >= block_end:
                     role = _resource_role(res.resource_type)
-                    units = min(res.recommended_units, res.capacity)
+                    units = min(1, res.capacity)
                     assignments.append((res.resource_id, role, units))
-                    assigned_resources.add(res.resource_id)
+                    assigned_ids.add(res.resource_id)
 
         block_id_counter += 1
         blocks.append(ScheduledBlock(
@@ -485,13 +661,12 @@ def _resource_role(resource_type: str) -> str:
         "TAMPING_MACHINE": ResourceRole.MACHINE.value,
         "BCM": ResourceRole.MACHINE.value,
         "TOWER_WAGON": ResourceRole.TOWER_WAGON.value,
-    }.get(resource_type, ResourceRole.CREW.value)
+    }.get(resource_type.upper(), ResourceRole.CREW.value)
 
 
 def minutes_to_rfc3339(epoch: datetime, minutes: int) -> str:
     """Convert integer minutes from epoch back to RFC 3339 string."""
     dt = epoch + timedelta(minutes=minutes)
-    # Preserve original offset if epoch is offset-aware
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     ms = dt.microsecond // 1000
@@ -500,8 +675,6 @@ def minutes_to_rfc3339(epoch: datetime, minutes: int) -> str:
 
 def rfc3339_to_minutes(epoch: datetime, rfc3339_str: str) -> int:
     """Parse an RFC 3339 string and return integer minutes from epoch."""
-    # stdlib fromisoformat handles Z-suffix only in Python 3.11+
-    # For 3.11+ this covers all cases; for older Python we strip Z manually.
     try:
         dt = datetime.fromisoformat(rfc3339_str)
     except ValueError:

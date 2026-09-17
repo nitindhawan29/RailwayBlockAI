@@ -61,7 +61,18 @@ class Settings(BaseSettings):
         description="Cached response TTL in seconds (24 h per contract)",
     )
 
-    # ── Model artifact paths (optional) ──────────────────────────────────────
+    # ── Model artifacts directory ─────────────────────────────────────────────
+    # Single authoritative path to the directory containing all 15 .pkl files.
+    # Defaults to ../models relative to the ml_orchestrator package root,
+    # which is d:\SIH 2026\models\ — the byte-identical copy of ml_service/models/.
+    # Override with MODEL_DIR env var in production.
+    models_dir: Path = Field(
+        default=Path(__file__).parent.parent.parent / "models",
+        description="Directory containing all 15 ML artifact .pkl files",
+    )
+
+    # ── Legacy individual model paths (deprecated — use models_dir) ──────────
+    # Kept for backward compatibility; ignored when models_dir is set.
     model_1_path: Optional[Path] = Field(default=None)
     model_2_path: Optional[Path] = Field(default=None)
     model_3_path: Optional[Path] = Field(default=None)

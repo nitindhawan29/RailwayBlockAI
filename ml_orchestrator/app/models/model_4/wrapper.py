@@ -1,22 +1,35 @@
 """
-app/models/model_4/wrapper.py — Model 4: Freight Cancellation / Confidence.
+app/models/model_4/wrapper.py — Model 4: Resource Matching.
 
-Responsibility: Score each freight forecast's probability of actually running
-given the proposed maintenance window. Low-confidence forecasts have reduced
-impact weight in the disruption calculations (used by Model 3 downstream).
+Real model: resource_model.pkl + resource_features.pkl
+Output: availability_probability (0–1 classification) per resource.
 
-Outputs a cancellation probability per forecast that can be used to
-de-weight forecasts in the CP-SAT objective.
+The availability_probability feeds the CP-SAT resource selection:
+resources with low probability are deprioritized in matching and
+increase the soft-constraint cost when assigned.
 
-ML CONFIRMATION REQUIRED: Section 27.
+Feature derivation (V1 sources):
+  resource_type_encoded    ← resource.resourceType       (LabelEncoder)
+  skills_encoded           ← resource.skills[0]          (LabelEncoder; first token only)
+  working_hours_encoded    ← DERIVED: format availability window as "HH:00-HH:00";
+                             LabelEncoder; OOV → fallback to most permissive class
+  base_station_encoded     ← resource.baseStationCode    (LabelEncoder; OOV → 0)
+  current_location_encoded ← DERIVED: "SEC_{from}_{to}" from currentStationCode lookup
+                             in sections; OOV → 0
+  capacity                 ← resource.capacity (float)
+
+Note: working_hours and current_location require best-effort derivation
+and may produce OOV values for stations not present in training data.
+OOV values fall back to encoder class index 0.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import List, Optional
+
+import pandas as pd
 
 from app.api.schemas.common import ComponentStatus
 
@@ -27,19 +40,20 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Model4Input:
-    forecast_id: str
-    train_id: str
-    section_id: int
-    original_confidence: Optional[float]   # 0..1 from FreightForecast.confidence
-    delay_minutes: int
-    forecast_age_hours: float              # hours since forecastGeneratedAt
+    resource_id: str
+    resource_type: str
+    skills: List[str]
+    working_hours: str           # derived from availability windows
+    base_station: str            # resource.baseStationCode
+    current_location: str        # derived section string
+    capacity: float
+    status: str                  # AVAILABLE / IN_USE / UNDER_MAINTENANCE / OUT_OF_SERVICE
 
 
 @dataclass(frozen=True)
 class Model4Output:
-    forecast_id: str
-    adjusted_confidence: float    # 0.0–1.0 after accounting for age and delays
-    cancellation_risk: float      # 0.0–1.0; high = likely cancelled
+    resource_id: str
+    availability_probability: float   # 0.0 – 1.0
 
 
 @dataclass
@@ -51,48 +65,99 @@ class ComponentHealth:
 
 class Model4Wrapper:
     """
-    Adapter for Model 4 — Freight Cancellation / Confidence Adjuster.
+    Adapter for Model 4 — Resource Matching.
 
-    Decays forecast confidence based on age and delay signals.
+    Predicts availability probability per resource.
+    OUT_OF_SERVICE resources receive probability 0.0 without model call.
     """
 
     MODEL_NAME = "MODEL_4"
-    VERSION = "heuristic-v1"
+    _ARTIFACT_KEYS = ("resource_model", "resource_features")
 
-    def __init__(self, model_path: Optional[Path] = None) -> None:
-        self._model_path = model_path
+    def __init__(self, store=None) -> None:
+        self._store = store
         self._loaded = False
+        self._using_real_model = False
+        self.VERSION = "heuristic-v1"
 
     def load(self) -> None:
-        if self._model_path and self._model_path.exists():
-            logger.info("MODEL_4 loading artifact from %s", self._model_path)
-            self.VERSION = f"artifact:{self._model_path.name}"
+        if self._store is not None:
+            all_ok = all(self._store.is_loaded(k) for k in self._ARTIFACT_KEYS)
+            if all_ok:
+                self._using_real_model = True
+                self.VERSION = "resource-v1"
+                logger.info("MODEL_4 using real artifact: resource_model.pkl")
+            else:
+                missing = [k for k in self._ARTIFACT_KEYS if not self._store.is_loaded(k)]
+                logger.warning("MODEL_4 artifacts missing %s; using heuristic fallback", missing)
+                self.VERSION = "resource-v1-fallback"
         else:
-            logger.info("MODEL_4 using heuristic fallback")
+            logger.warning("MODEL_4 no artifact store; using heuristic fallback")
+            self.VERSION = "resource-v1-fallback"
         self._loaded = True
 
     def predict(self, inputs: List[Model4Input]) -> List[Model4Output]:
         if not self._loaded:
             raise RuntimeError("Model4Wrapper.load() must be called before predict()")
-        return [self._score(inp) for inp in inputs]
+        results = []
+        for inp in inputs:
+            # OUT_OF_SERVICE resources are always unavailable
+            if inp.status.upper() == "OUT_OF_SERVICE":
+                results.append(Model4Output(resource_id=inp.resource_id, availability_probability=0.0))
+                continue
+            if self._using_real_model:
+                prob = self._infer_real(inp)
+            else:
+                prob = self._heuristic_prob(inp)
+            results.append(Model4Output(resource_id=inp.resource_id, availability_probability=round(prob, 4)))
+        return results
 
     def health(self) -> ComponentHealth:
-        return ComponentHealth(
-            name=self.MODEL_NAME,
-            status=ComponentStatus.READY if self._loaded else ComponentStatus.NOT_READY,
-            version=self.VERSION,
-        )
+        if not self._loaded:
+            status = ComponentStatus.NOT_READY
+        elif self._using_real_model:
+            status = ComponentStatus.READY
+        else:
+            status = ComponentStatus.DEGRADED
+        return ComponentHealth(name=self.MODEL_NAME, status=status, version=self.VERSION)
 
-    def _score(self, inp: Model4Input) -> Model4Output:
-        base = inp.original_confidence if inp.original_confidence is not None else 0.7
-        # Age decay: each 12 hours reduces confidence by 5 %
-        age_factor = max(0.0, 1.0 - (inp.forecast_age_hours / 12.0) * 0.05)
-        # Delay penalty: > 30 min delay increases cancellation risk
-        delay_penalty = min(inp.delay_minutes / 120.0, 0.3)
-        adjusted = min(max(base * age_factor - delay_penalty, 0.0), 1.0)
-        cancellation_risk = 1.0 - adjusted
-        return Model4Output(
-            forecast_id=inp.forecast_id,
-            adjusted_confidence=adjusted,
-            cancellation_risk=cancellation_risk,
-        )
+    # ── Real inference ─────────────────────────────────────────────────────────
+
+    def _infer_real(self, inp: Model4Input) -> float:
+        model = self._store.get("resource_model")
+        features = self._store.get("resource_features")
+        try:
+            row = self._build_row(inp)
+            df = pd.DataFrame([row])[features]
+            if hasattr(model, "predict_proba"):
+                prob = float(model.predict_proba(df)[0, 1])
+            else:
+                prob = float(model.predict(df)[0])
+            return max(0.0, min(1.0, prob))
+        except Exception as exc:
+            logger.error("MODEL_4 real inference failed for %s: %s — heuristic", inp.resource_id, exc)
+            return self._heuristic_prob(inp)
+
+    def _build_row(self, inp: Model4Input) -> dict:
+        store = self._store
+        skills_str = inp.skills[0] if inp.skills else "GENERAL"
+        return {
+            "resource_type_encoded": store.encode_categorical_or_default("resource_type", inp.resource_type, "MAINTENANCE_CREW"),
+            "skills_encoded": store.encode_categorical_or_default("skills", skills_str, "GENERAL"),
+            "working_hours_encoded": store.encode_categorical_or_default("working_hours", inp.working_hours, "00:00-24:00"),
+            "base_station_encoded": store.encode_categorical_or_default("base_station", inp.base_station, "OTHER"),
+            "current_location_encoded": store.encode_categorical_or_default("current_location", inp.current_location, "OTHER"),
+            "capacity": float(inp.capacity),
+        }
+
+    # ── Heuristic fallback ─────────────────────────────────────────────────────
+
+    @staticmethod
+    def _heuristic_prob(inp: Model4Input) -> float:
+        _STATUS_PROB = {
+            "AVAILABLE": 0.90,
+            "IN_USE": 0.30,
+            "UNDER_MAINTENANCE": 0.10,
+            "OUT_OF_SERVICE": 0.0,
+        }
+        return _STATUS_PROB.get(inp.status.upper(), 0.5)

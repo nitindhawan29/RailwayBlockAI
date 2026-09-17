@@ -1,28 +1,29 @@
 """
-app/models/model_6/wrapper.py — Model 6: Operational Conflict / Risk Penalty.
+app/models/model_6/wrapper.py — Model 6: Block Overrun Prediction.
 
-Responsibility: Compute pairwise conflict/risk penalty scores between tasks
-scheduled in the same section or overlapping windows.
+Real model: overrun_model.pkl + overrun_features.pkl
+Output: overrun_probability (0–1 classification), risk_class.
 
-Used by the CP-SAT objective to penalize schedules that place conflicting
-tasks too close together (e.g., ST disconnection while TRD power block is
-active on the same section).
+The overrun_probability feeds the CP-SAT objective as a penalty:
+  - High overrun probability → scheduler uses more conservative time slots.
+  - Also adds a soft-penalty coefficient in the objective function.
 
-Outputs:
-  - conflict_pairs: list of (task_id_a, task_id_b, penalty_score)
+Feature derivation: identical to Model 5 (duration_model) — same 10 features.
+Both models share the same feature list but produce different outputs:
+  duration_model  → predicted duration in minutes (regression)
+  overrun_model   → probability of overrun (classification, 0–1)
 
-The CP-SAT model uses penalty_score as a coefficient in the no-overlap or
-soft-constraint objective.
-
-ML CONFIRMATION REQUIRED: Section 27.
+Feature derivation (V1 sources): see Model 5 docstring for full derivation.
+All 10 features are fully derivable from V1 request — no V1.1 gaps.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import List, Optional
+
+import pandas as pd
 
 from app.api.schemas.common import ComponentStatus
 
@@ -32,30 +33,25 @@ logger = logging.getLogger(__name__)
 # ── Internal DTOs ─────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
-class Model6TaskSpec:
+class Model6Input:
     task_id: str
-    section_id: int
     department: str
-    traffic_block_required: bool
-    disconnection_required: bool
-    power_block_required: bool
-    tower_wagon_required: bool
-    defect_severity: str
-    risk_score: float      # from Model 1 output
+    requested_duration_min: int
+    previous_condition_poor: int   # 0 or 1
+    crew_size: float
+    number_of_tasks: float
+    time_of_day: float
+    historical_productivity: float
+    length_km: float
+    line_type: str
+    electrified: str
 
 
 @dataclass(frozen=True)
-class ConflictPair:
-    task_id_a: str
-    task_id_b: str
-    penalty_score: float     # 0.0–1.0; higher = stronger conflict
-
-
-@dataclass
 class Model6Output:
-    conflict_pairs: List[ConflictPair] = field(default_factory=list)
-    # Also provide a per-task total penalty for single-task scheduling cost
-    per_task_penalty: Dict[str, float] = field(default_factory=dict)
+    task_id: str
+    overrun_probability: float   # 0.0 – 1.0
+    risk_class: str              # LOW / MEDIUM / HIGH
 
 
 @dataclass
@@ -65,75 +61,118 @@ class ComponentHealth:
     version: Optional[str]
 
 
-# ── Conflict rules ─────────────────────────────────────────────────────────────
-# Tasks on the same section with conflicting requirements accumulate a penalty.
-
-def _requirement_conflict(a: Model6TaskSpec, b: Model6TaskSpec) -> float:
-    """Return conflict penalty [0,1] between two tasks on the same section."""
-    if a.section_id != b.section_id:
-        return 0.0
-    penalty = 0.0
-    # Simultaneous power + ST work is high conflict
-    if a.power_block_required and b.disconnection_required:
-        penalty += 0.4
-    if b.power_block_required and a.disconnection_required:
-        penalty += 0.4
-    # Both need traffic block — must be merged or serialized
-    if a.traffic_block_required and b.traffic_block_required:
-        penalty += 0.2
-    # CRITICAL severity escalates any conflict
-    if "CRITICAL" in (a.defect_severity, b.defect_severity):
-        penalty = min(penalty * 1.5, 1.0)
-    # Tower wagon blocking OHE access
-    if a.tower_wagon_required and b.power_block_required:
-        penalty += 0.3
-    return min(penalty, 1.0)
-
-
 class Model6Wrapper:
     """
-    Adapter for Model 6 — Operational Conflict / Risk Penalty.
+    Adapter for Model 6 — Block Overrun Prediction.
+
+    Predicts per-task probability of a block overrun.
+    High overrun_probability tasks get extra penalty terms in the CP-SAT objective
+    to prefer scheduling them conservatively (larger buffers, safer windows).
     """
 
     MODEL_NAME = "MODEL_6"
-    VERSION = "heuristic-v1"
+    _ARTIFACT_KEYS = ("overrun_model", "overrun_features")
 
-    def __init__(self, model_path: Optional[Path] = None) -> None:
-        self._model_path = model_path
+    def __init__(self, store=None) -> None:
+        self._store = store
         self._loaded = False
+        self._using_real_model = False
+        self.VERSION = "heuristic-v1"
 
     def load(self) -> None:
-        if self._model_path and self._model_path.exists():
-            logger.info("MODEL_6 loading artifact from %s", self._model_path)
-            self.VERSION = f"artifact:{self._model_path.name}"
+        if self._store is not None:
+            all_ok = all(self._store.is_loaded(k) for k in self._ARTIFACT_KEYS)
+            if all_ok:
+                self._using_real_model = True
+                self.VERSION = "overrun-v1"
+                logger.info("MODEL_6 using real artifact: overrun_model.pkl")
+            else:
+                missing = [k for k in self._ARTIFACT_KEYS if not self._store.is_loaded(k)]
+                logger.warning("MODEL_6 artifacts missing %s; using heuristic fallback", missing)
+                self.VERSION = "overrun-v1-fallback"
         else:
-            logger.info("MODEL_6 using heuristic fallback")
+            logger.warning("MODEL_6 no artifact store; using heuristic fallback")
+            self.VERSION = "overrun-v1-fallback"
         self._loaded = True
 
-    def predict(self, tasks: List[Model6TaskSpec]) -> Model6Output:
+    def predict(self, inputs: List[Model6Input]) -> List[Model6Output]:
         if not self._loaded:
             raise RuntimeError("Model6Wrapper.load() must be called before predict()")
-
-        pairs: List[ConflictPair] = []
-        per_task: Dict[str, float] = {t.task_id: 0.0 for t in tasks}
-
-        for i, task_a in enumerate(tasks):
-            for task_b in tasks[i + 1:]:
-                penalty = _requirement_conflict(task_a, task_b)
-                if penalty > 0:
-                    pairs.append(ConflictPair(
-                        task_id_a=task_a.task_id,
-                        task_id_b=task_b.task_id,
-                        penalty_score=penalty,
-                    ))
-                    per_task[task_a.task_id] = max(per_task[task_a.task_id], penalty)
-                    per_task[task_b.task_id] = max(per_task[task_b.task_id], penalty)
-
-        return Model6Output(conflict_pairs=pairs, per_task_penalty=per_task)
+        if self._using_real_model:
+            return self._predict_real(inputs)
+        return self._predict_heuristic(inputs)
 
     def health(self) -> ComponentHealth:
-        return ComponentHealth(
-            name=self.MODEL_NAME,
-            status=ComponentStatus.READY if self._loaded else ComponentStatus.NOT_READY,
-            version=self.VERSION,
+        if not self._loaded:
+            status = ComponentStatus.NOT_READY
+        elif self._using_real_model:
+            status = ComponentStatus.READY
+        else:
+            status = ComponentStatus.DEGRADED
+        return ComponentHealth(name=self.MODEL_NAME, status=status, version=self.VERSION)
+
+    # ── Real inference ─────────────────────────────────────────────────────────
+
+    def _predict_real(self, inputs: List[Model6Input]) -> List[Model6Output]:
+        model = self._store.get("overrun_model")
+        features = self._store.get("overrun_features")
+        results = []
+        for inp in inputs:
+            try:
+                row = self._build_row(inp)
+                df = pd.DataFrame([row])[features]
+                if hasattr(model, "predict_proba"):
+                    prob = float(model.predict_proba(df)[0, 1])
+                else:
+                    prob = float(model.predict(df)[0])
+                prob = max(0.0, min(1.0, prob))
+            except Exception as exc:
+                logger.error("MODEL_6 real inference failed for %s: %s — heuristic", inp.task_id, exc)
+                prob = self._heuristic_prob(inp)
+            results.append(self._make_output(inp.task_id, prob))
+        return results
+
+    def _build_row(self, inp: Model6Input) -> dict:
+        store = self._store
+        return {
+            "department_encoded": store.encode_categorical_or_default("department", inp.department, "ENGINEERING"),
+            "requested_duration_min": float(inp.requested_duration_min),
+            "previous_condition_poor": inp.previous_condition_poor,
+            "crew_size": inp.crew_size,
+            "number_of_tasks": inp.number_of_tasks,
+            "time_of_day": inp.time_of_day,
+            "historical_productivity": inp.historical_productivity,
+            "length_km": inp.length_km,
+            "line_type_encoded": store.encode_categorical_or_default("line_type", inp.line_type, "Double"),
+            "electrified_encoded": store.encode_categorical_or_default("electrified", inp.electrified, "Yes"),
+        }
+
+    # ── Heuristic fallback ─────────────────────────────────────────────────────
+
+    def _predict_heuristic(self, inputs: List[Model6Input]) -> List[Model6Output]:
+        return [self._make_output(inp.task_id, self._heuristic_prob(inp)) for inp in inputs]
+
+    @staticmethod
+    def _heuristic_prob(inp: Model6Input) -> float:
+        base = 0.2
+        if inp.previous_condition_poor:
+            base += 0.25
+        if inp.historical_productivity < 0.8:
+            base += 0.20
+        if inp.number_of_tasks > 2:
+            base += 0.10
+        return min(base, 1.0)
+
+    @staticmethod
+    def _make_output(task_id: str, prob: float) -> Model6Output:
+        if prob >= 0.70:
+            cls = "HIGH"
+        elif prob >= 0.35:
+            cls = "MEDIUM"
+        else:
+            cls = "LOW"
+        return Model6Output(
+            task_id=task_id,
+            overrun_probability=round(prob, 4),
+            risk_class=cls,
         )

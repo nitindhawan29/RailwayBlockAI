@@ -418,18 +418,29 @@ async def plan(
     # Convert tasks to internal TaskSpec
     task_specs = []
     for t in body.tasks:
+        sec_id = 1
+        if isinstance(t.sectionId, int):
+            sec_id = t.sectionId
+        elif isinstance(t.sectionId, str):
+            digits = "".join(c for c in t.sectionId if c.isdigit())
+            sec_id = int(digits) if digits else 1
+
         task_specs.append(TaskSpec(
             task_id=t.taskId,
-            section_id=t.sectionId,
+            section_id=sec_id,
+            department=t.department if hasattr(t, "department") and t.department else "ENGINEERING",
             earliest_start_min=_mins(t.earliestStart),
             latest_finish_min=_mins(t.latestFinish),
             adjusted_duration_min=t.predictedDurationMin,
-            traffic_block_required=t.trafficBlockRequired,
-            disconnection_required=t.disconnectionRequired,
-            power_block_required=t.powerBlockRequired,
-            tower_wagon_required=t.towerWagonRequired,
-            priority_weight=t.priorityScore / 10.0,   # normalize to 0–10
-            conflict_penalty=t.overrunProbability * 2.0,
+            traffic_block_required=t.trafficBlockRequired if hasattr(t, "trafficBlockRequired") else True,
+            disconnection_required=t.disconnectionRequired if hasattr(t, "disconnectionRequired") else False,
+            power_block_required=t.powerBlockRequired if hasattr(t, "powerBlockRequired") else False,
+            tower_wagon_required=t.towerWagonRequired if hasattr(t, "towerWagonRequired") else False,
+            machine_required=None,
+            priority_weight=t.priorityScore / 10.0,
+            failure_risk=getattr(t, "failureRisk", 0.3),
+            corridor_penalty=0.1,
+            overrun_probability=t.overrunProbability,
         ))
 
     # Convert available resources to internal ResourceSpec
@@ -438,11 +449,13 @@ async def plan(
         resource_specs.append(ResourceSpec(
             resource_id=r.resourceId,
             resource_type=r.resourceType,
+            department=None,
             skills=[],
             capacity=1,
+            status="AVAILABLE",
             available_from_min=_mins(r.availableFrom),
             available_to_min=_mins(r.availableTo),
-            recommended_units=1,
+            availability_probability=1.0,
         ))
 
     # Run solver

@@ -164,9 +164,11 @@ def create_app() -> FastAPI:
     # ── Routes ────────────────────────────────────────────────────────────────
     from app.api.routes.health import router as health_router
     from app.api.routes.planning import router as planning_router
+    from app.api.routes.models import router as models_router
 
     app.include_router(health_router)
     app.include_router(planning_router)
+    app.include_router(models_router)  # Sections 7.1–7.7 individual model endpoints
 
     return app
 

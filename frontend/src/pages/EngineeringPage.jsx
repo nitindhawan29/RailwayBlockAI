@@ -100,21 +100,43 @@ const EngineeringPage = () => {
     setStatusMsg(null);
     setCurrentStep(1);
 
-    const machineType = formData.machineReq ? (formData.workType.includes("Tamping") ? "Tamping Machine" : "Maintenance Machine") : null;
+    const machineType = formData.machineReq 
+      ? (formData.workType.includes("Tamping") ? "Tamping Machine" 
+        : formData.workType.includes("Ballast") ? "BCM" 
+        : "BCM") // Fallback to a real machine type in the DB instead of "Maintenance Machine"
+      : null;
+
+    const dueDateIso = formData.dueDate
+      ? new Date(`${formData.dueDate}T23:59:59`).toISOString()
+      : new Date().toISOString();
+      
+    const earliestStartIso = formData.dueDate && formData.earlyStart
+      ? new Date(`${formData.dueDate}T${formData.earlyStart}`).toISOString()
+      : new Date().toISOString();
+      
+    const latestFinishIso = formData.dueDate && formData.lateFinish
+      ? new Date(`${formData.dueDate}T${formData.lateFinish}`).toISOString()
+      : new Date().toISOString();
+
+    if (new Date(earliestStartIso) >= new Date(latestFinishIso)) {
+      setStatusMsg({ type: "error", text: "Earliest Start must be before Latest Finish." });
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (new Date(latestFinishIso) > new Date(dueDateIso)) {
+      setStatusMsg({ type: "error", text: "Latest Finish cannot be after Due Date." });
+      setIsSubmitting(false);
+      return;
+    }
 
     const payload = {
       assetId: formData.assetId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : new Date().toISOString(),
-      earliestStart:
-        formData.dueDate && formData.earlyStart
-          ? new Date(`${formData.dueDate}T${formData.earlyStart}`).toISOString()
-          : new Date().toISOString(),
-      latestFinish:
-        formData.dueDate && formData.lateFinish
-          ? new Date(`${formData.dueDate}T${formData.lateFinish}`).toISOString()
-          : new Date().toISOString(),
+      dueDate: dueDateIso,
+      earliestStart: earliestStartIso,
+      latestFinish: latestFinishIso,
       requestedDurationMin: parseInt(formData.duration, 10) || 0,
       requestedCrewSize: parseInt(formData.crewSize, 10) || 0,
       machineRequired: machineType,

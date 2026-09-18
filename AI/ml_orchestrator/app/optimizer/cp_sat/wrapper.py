@@ -614,7 +614,9 @@ def _group_into_blocks(
             if task_b.section_id != task_a.section_id:
                 break
             b_start = solver.value(start_vars[sorted_ids[j]])
-            if b_start <= a_end + 15:
+            # Disable grouping: Merging blocks violates strict Node validation contract 
+            # if the merged block extends outside an individual task's earliest/latest window.
+            if False: 
                 group.append(sorted_ids[j])
                 a_end = max(a_end, solver.value(end_vars[sorted_ids[j]]))
                 j += 1

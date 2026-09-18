@@ -87,21 +87,34 @@ const STPage = () => {
     setIsSubmitting(true);
     setStatusMsg(null);
 
+    const earliestStartIso = formData.dueDate
+      ? new Date(formData.dueDate).toISOString()
+      : new Date().toISOString();
+      
+    const durationMs = (parseInt(formData.requestedDurationMin, 10) || 0) * 60000;
+    
+    const latestFinishIso = formData.dueDate
+      ? new Date(new Date(formData.dueDate).getTime() + durationMs).toISOString()
+      : new Date(new Date().getTime() + durationMs).toISOString();
+      
+    // For S&T, since the user picks a single "Target Date / Time" which serves as the earliest start, 
+    // we set the deadline (dueDate) to exactly when the task finishes to ensure latestFinish <= dueDate.
+    const dueDateIso = latestFinishIso;
+
+    if (new Date(earliestStartIso) >= new Date(latestFinishIso) && durationMs > 0) {
+      setStatusMsg({ type: "error", text: "Duration must be greater than 0." });
+      setIsSubmitting(false);
+      return;
+    }
+
     // Build the exact JSON payload expected by the backend for SMMS data
     const payload = {
       assetId: formData.assetId,
       workType: formData.workType,
       defectSeverity: formData.defectSeverity,
-      dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : new Date().toISOString(),
-      earliestStart: formData.dueDate
-        ? new Date(formData.dueDate).toISOString()
-        : new Date().toISOString(),
-      latestFinish: formData.dueDate
-        ? new Date(
-          new Date(formData.dueDate).getTime() +
-          (parseInt(formData.requestedDurationMin, 10) || 0) * 60000,
-        ).toISOString()
-        : new Date().toISOString(),
+      dueDate: dueDateIso,
+      earliestStart: earliestStartIso,
+      latestFinish: latestFinishIso,
       requestedDurationMin: parseInt(formData.requestedDurationMin, 10) || 0,
       requestedCrewSize: parseInt(formData.requestedCrewSize, 10) || 0,
       disconnectionRequired: formData.disconnectionRequired, // S&T Specific field

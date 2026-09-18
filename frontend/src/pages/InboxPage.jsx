@@ -19,7 +19,8 @@ const InboxPage = () => {
       setLoading(true);
       // Admin/Controller see all, Dept user sees their own
       const data = await maintenanceService.getTasks({ limit: 50, sortBy: "createdAt", sortOrder: "desc" });
-      setTasks(data.data || data);
+      const items = data?.data?.items || data?.items || (Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []));
+      setTasks(items);
     } catch (err) {
       setErrorMsg("Failed to load tasks");
     } finally {

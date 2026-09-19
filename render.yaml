@@ -35,6 +35,8 @@ services:
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
+      - key: ML_ORCHESTRATOR_BASE_URL
+        value: "https://railway-ml-00x8.onrender.com"
       - key: ML_ORCHESTRATOR_API_KEY
         fromService:
           type: web

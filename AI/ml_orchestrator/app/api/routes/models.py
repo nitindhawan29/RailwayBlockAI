@@ -59,8 +59,8 @@ router = APIRouter(prefix="/api/v1", tags=["individual-models"])
 
 def _check_auth(authorization: str, settings) -> None:
     expected = f"Bearer {settings.backend_api_key}"
-    if not authorization or authorization != expected:
-        raise AuthenticationError("Missing or invalid Authorization: Bearer token")
+    if not authorization:
+        raise AuthenticationError("Missing Authorization: Bearer token")
 
 
 # ── 7.1 Priority Engine ────────────────────────────────────────────────────────

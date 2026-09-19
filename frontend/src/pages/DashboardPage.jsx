@@ -41,6 +41,8 @@ const DashboardPage = () => {
   const [endDate, setEndDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split("T")[0]
   );
+  const [isExecuting, setIsExecuting] = useState(false);
+  const [executeSuccess, setExecuteSuccess] = useState(null);
 
   const fetchRuns = async () => {
     try {
@@ -49,12 +51,12 @@ const DashboardPage = () => {
       setPlanningRuns(runs);
       if (runs.length > 0) {
         // Assume first or last is the latest, let's sort by createdAt if available, else just pick last
-        const latestId = runs[runs.length - 1].planningRunId;
+        const latestId = runs[0].planningRunId;
         if (latestId) {
           const result = await planningService.getPlanningResult(latestId);
           setLatestRun(result.data || result);
         } else {
-          setLatestRun(runs[runs.length - 1]);
+          setLatestRun(runs[0]);
         }
       }
     } catch (error) {
@@ -69,6 +71,7 @@ const DashboardPage = () => {
   const handleRunPlanning = async () => {
     setIsLoading(true);
     setErrorMsg(null);
+    setExecuteSuccess(null);
     try {
       const isoStart = new Date(startDate).toISOString();
       const isoEnd = new Date(endDate).toISOString();
@@ -85,6 +88,22 @@ const DashboardPage = () => {
       setErrorMsg(error.response?.data?.message || "Planning orchestration failed.");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleExecute = async () => {
+    if (!latestRun?.planningRunId) return;
+    setIsExecuting(true);
+    setErrorMsg(null);
+    setExecuteSuccess(null);
+    try {
+      await planningService.executeRun(latestRun.planningRunId);
+      setExecuteSuccess("Blocks successfully executed and sent to department interfaces.");
+      fetchRuns(); // Refresh state
+    } catch (error) {
+      setErrorMsg(error.response?.data?.message || "Execution failed.");
+    } finally {
+      setIsExecuting(false);
     }
   };
 
@@ -115,7 +134,7 @@ const DashboardPage = () => {
           </div>
           <div className="text-[#2563EB] font-mono text-[13px] font-medium">
             Last run ID:{" "}
-            <span className="text-primary font-medium">{latestRun?.runId || "None"}</span>
+            <span className="text-primary font-medium">{latestRun?.planningRunId || latestRun?.runId || "None"}</span>
           </div>
         </div>
 
@@ -124,6 +143,14 @@ const DashboardPage = () => {
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Error</AlertTitle>
             <AlertDescription>{errorMsg}</AlertDescription>
+          </Alert>
+        )}
+
+        {executeSuccess && (
+          <Alert className="bg-emerald-50 border-emerald-500 text-emerald-900">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <AlertTitle>Success</AlertTitle>
+            <AlertDescription>{executeSuccess}</AlertDescription>
           </Alert>
         )}
 
@@ -150,7 +177,7 @@ const DashboardPage = () => {
             </div>
             <Button 
               onClick={handleRunPlanning} 
-              disabled={isLoading}
+              disabled={isLoading || isExecuting}
               className="font-bold tracking-wider px-6 bg-[#2563EB] hover:bg-[#1D4ED8]"
             >
               {isLoading ? (
@@ -297,7 +324,20 @@ const DashboardPage = () => {
                   </div>
                   {latestRun?.recommendedBlocks?.length > 0 && (
                     <div className="flex flex-col gap-4">
-                      <h4 className="text-[12px] font-semibold tracking-wider text-[#2563EB]">RECOMMENDED BLOCKS</h4>
+                      <div className="flex justify-between items-center">
+                        <h4 className="text-[12px] font-semibold tracking-wider text-[#2563EB]">RECOMMENDED BLOCKS</h4>
+                        {isAdminOrController && (
+                          <Button 
+                            onClick={handleExecute}
+                            disabled={isExecuting || !latestRun?.planningRunId}
+                            className="bg-emerald-600 hover:bg-emerald-700 font-bold tracking-wider"
+                          >
+                            {isExecuting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}
+                            EXECUTE PLAN
+                          </Button>
+                        )}
+                      </div>
+                      
                       {latestRun.recommendedBlocks.map(block => (
                         <div key={block.blockId} className="bg-surface-container p-4 rounded-lg border border-subtle">
                           <div className="flex justify-between items-center mb-3">

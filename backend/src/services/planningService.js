@@ -270,3 +270,23 @@ export const getPlanningResult = async ({ user, id }) => {
     optimizer: run.optimizer,
   };
 };
+
+export const executePlanningRunTasks = async ({ user, id }) => {
+  const run = await getPlanningRun({ user, id });
+  if (run.status !== "SUCCESS") throw createHttpError(409, "Only successful planning runs can be executed");
+  
+  const taskIds = run.recommendedBlocks.flatMap(block => block.maintenanceTasks.map(t => t.taskId));
+  
+  if (taskIds.length > 0) {
+    await prisma.maintenanceTask.updateMany({
+      where: {
+        taskId: { in: taskIds }
+      },
+      data: {
+        status: "EXECUTED"
+      }
+    });
+  }
+
+  return { success: true, executedCount: taskIds.length };
+};

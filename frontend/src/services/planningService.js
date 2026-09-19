@@ -43,5 +43,14 @@ export const planningService = {
     const response = await api.get(`/planning/runs/${id}/result`);
     return response.data;
   },
+
+  /**
+   * Execute the planned blocks.
+   * @param {string} id - Planning Run ID
+   */
+  executeRun: async (id) => {
+    const response = await api.post(`/planning/runs/${id}/execute`);
+    return response.data;
+  },
 };
 

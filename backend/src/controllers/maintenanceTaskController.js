@@ -59,6 +59,19 @@ const taskInclude = {
   cancelledBy: {
     select: safeUserSelect,
   },
+  plannedBlockTasks: {
+    include: {
+      plannedBlock: {
+        include: {
+          resourceAssignments: {
+            include: {
+              resource: true
+            }
+          }
+        }
+      }
+    }
+  },
 };
 
 const assetInclude = {

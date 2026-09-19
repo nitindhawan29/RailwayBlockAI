@@ -53,6 +53,7 @@ enum MaintenanceStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+  EXECUTED
 }
 
 enum MaintenanceSource {

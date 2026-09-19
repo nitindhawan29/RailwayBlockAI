@@ -227,7 +227,10 @@ export const validatePlanningResponse = (response, request) => {
       const task = inputTasks.get(taskId);
       if (!task) fail(`${path} references an unknown task`);
       if (task.sectionId !== block.sectionId) fail(`${path} section differs from task ${taskId}`);
-      if (start < Date.parse(task.earliestStart) || end > Date.parse(task.latestFinish)) fail(`${path} is outside task ${taskId}'s scheduling window`);
+      if (start < Date.parse(task.earliestStart) || end > Date.parse(task.latestFinish)) {
+        console.error("Window mismatch:", { start, earliestStart: Date.parse(task.earliestStart), end, latestFinish: Date.parse(task.latestFinish) });
+        fail(`${path} is outside task ${taskId}'s scheduling window`);
+      }
       scheduled.push(taskId);
     });
     const assignments = array(block.resourceAssignments, `${path}.resourceAssignments`);

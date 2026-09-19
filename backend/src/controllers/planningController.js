@@ -1,12 +1,13 @@
 import createHttpError from "../utils/httpError.js";
 import {
-  executePlanningRun,
+  executePlanningRun as executePlanningRunService,
   getPlanningResult,
   getPlanningRun,
   listPlanningRuns,
 } from "../services/planningService.js";
 
 const RFC3339_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 
 const parseId = (value) => {
   const id = Number(value);
@@ -47,7 +48,7 @@ const parsePlanningWindow = (body) => {
 export const createPlanningRun = async (req, res, next) => {
   try {
     const planningWindow = parsePlanningWindow(req.body);
-    const run = await executePlanningRun({ user: req.user, ...planningWindow });
+    const run = await executePlanningRunService({ user: req.user, ...planningWindow });
     return res.status(201).json({ success: true, data: run });
   } catch (error) {
     return next(error);
@@ -80,6 +81,16 @@ export const getPlanningRunResult = async (req, res, next) => {
   try {
     const data = await getPlanningResult({ user: req.user, id: parseId(req.params.id) });
     return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const executePlanningRun = async (req, res, next) => {
+  try {
+    const { executePlanningRunTasks } = await import("../services/planningService.js");
+    const data = await executePlanningRunTasks({ user: req.user, id: parseId(req.params.id) });
+    return res.json(data);
   } catch (error) {
     return next(error);
   }

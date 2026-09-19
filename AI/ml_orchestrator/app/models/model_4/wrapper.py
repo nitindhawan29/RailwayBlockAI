@@ -141,12 +141,41 @@ class Model4Wrapper:
     def _build_row(self, inp: Model4Input) -> dict:
         store = self._store
         skills_str = inp.skills[0] if inp.skills else "GENERAL"
+        
+        # Map database enums to the text values expected by the new ML model
+        rt_map = {
+            "TAMPING_MACHINE": "Tamping Machine",
+            "BCM": "BCM",
+            "MAINTENANCE_CREW": "Maintenance Crew",
+            "TOWER_WAGON": "Tower Wagon"
+        }
+        ml_rt = rt_map.get(inp.resource_type.upper(), "Maintenance Crew")
+        
+        # Map first skill to one of the trained ML skill categories
+        skills_str = inp.skills[0].upper() if inp.skills else ""
+        if "OHE" in skills_str:
+            ml_skill = "OHE"
+        elif "SIGNAL" in skills_str or "TELECOM" in skills_str:
+            ml_skill = "Signal,Relay"
+        else:
+            ml_skill = "Track"
+            
+        # Map working hours to the nearest trained category if missing
+        ml_wh = inp.working_hours
+        if ml_wh not in ['00:00-06:00', '06:00-18:00', '08:00-20:00']:
+            ml_wh = '06:00-18:00'
+            
         return {
             "resource_type_encoded": store.encode_categorical_or_default("resource_type", inp.resource_type, "MAINTENANCE_CREW"),
             "skills_encoded": store.encode_categorical_or_default("skills", skills_str, "GENERAL"),
             "working_hours_encoded": store.encode_categorical_or_default("working_hours", inp.working_hours, "00:00-24:00"),
             "base_station_encoded": store.encode_categorical_or_default("base_station", inp.base_station, "OTHER"),
             "current_location_encoded": store.encode_categorical_or_default("current_location", inp.current_location, "OTHER"),
+            "resource_type_encoded": store.encode_categorical_or_default("resource_type", ml_rt, "Maintenance Crew"),
+            "skills_encoded": store.encode_categorical_or_default("skills", ml_skill, "Track"),
+            "working_hours_encoded": store.encode_categorical_or_default("working_hours", ml_wh, "06:00-18:00"),
+            "base_station_encoded": store.encode_categorical_or_default("base_station", inp.base_station, "BPL"),
+            "current_location_encoded": store.encode_categorical_or_default("current_location", inp.current_location, "SEC_BPL_RKMP"),
             "capacity": float(inp.capacity),
         }
 

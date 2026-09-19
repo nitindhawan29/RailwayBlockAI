@@ -95,7 +95,7 @@ const DashboardPage = () => {
   const summary = latestRun?.summary || {};
   const status = latestRun?.status || "NO_DATA";
   const unscheduled = latestRun?.unscheduledTasks || [];
-  const scheduledCount = summary.totalTasksScheduled ?? 0;
+  const scheduledCount = summary.scheduledMaintenanceTasks ?? 0;
   
   const isSuccess = status === "SUCCESS" || status === "OPTIMAL";
   const isInfeasible = status === "NO_FEASIBLE_SOLUTION";
@@ -287,12 +287,50 @@ const DashboardPage = () => {
                   </div>
                 </>
               ) : isSuccess && scheduledCount > 0 ? (
-                <div className="bg-success/5 rounded-xl border border-success/20 p-6 flex flex-col items-center justify-center text-center h-full">
-                  <CheckCircle2 className="h-12 w-12 text-success mb-4" />
-                  <h3 className="text-lg font-semibold text-text-primary">All Tasks Successfully Scheduled</h3>
-                  <p className="text-on-surface-variant mt-2 max-w-md">
-                    The optimizer found a valid timetable for {scheduledCount} tasks within the network constraints, yielding a task coverage of {kpis.taskCoveragePct}%.
-                  </p>
+                <div className="flex flex-col h-full overflow-y-auto pr-2 custom-scrollbar">
+                  <div className="bg-success/5 rounded-xl border border-success/20 p-6 flex flex-col items-center justify-center text-center mb-6 shrink-0">
+                    <CheckCircle2 className="h-12 w-12 text-success mb-4" />
+                    <h3 className="text-lg font-semibold text-text-primary">All Tasks Successfully Scheduled</h3>
+                    <p className="text-on-surface-variant mt-2 max-w-md">
+                      The optimizer found a valid timetable for {scheduledCount} tasks within the network constraints, yielding a task coverage of {kpis.taskCoveragePct}%.
+                    </p>
+                  </div>
+                  {latestRun?.recommendedBlocks?.length > 0 && (
+                    <div className="flex flex-col gap-4">
+                      <h4 className="text-[12px] font-semibold tracking-wider text-[#2563EB]">RECOMMENDED BLOCKS</h4>
+                      {latestRun.recommendedBlocks.map(block => (
+                        <div key={block.blockId} className="bg-surface-container p-4 rounded-lg border border-subtle">
+                          <div className="flex justify-between items-center mb-3">
+                            <span className="font-semibold text-primary">{block.section?.name || 'Section'}</span>
+                            <Badge variant="outline">{block.durationMin} mins</Badge>
+                          </div>
+                          <div className="text-sm text-on-surface-variant mb-3 font-mono">
+                            {new Date(block.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} - {new Date(block.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            <h5 className="text-[11px] font-semibold text-text-primary tracking-wider">TASKS INCLUDED:</h5>
+                            {block.maintenanceTasks?.map(t => (
+                                <div key={t.taskId} className="text-xs px-3 py-2 bg-background rounded-md text-text-primary border border-subtle shadow-sm flex flex-col">
+                                  <span className="font-mono text-[#2563EB] mb-1">{t.taskId}</span>
+                                  <span>{t.workType}</span>
+                                </div>
+                            ))}
+                          </div>
+                          {block.resourceAssignments?.length > 0 && (
+                            <div className="flex flex-col gap-2 mt-4">
+                              <h5 className="text-[11px] font-semibold text-text-primary tracking-wider">ASSIGNED RESOURCES:</h5>
+                              {block.resourceAssignments.map(r => (
+                                  <div key={r.resource?.resourceId} className="text-xs px-3 py-1.5 bg-background rounded-md text-text-primary border border-subtle flex items-center justify-between">
+                                    <span>{r.resource?.name || r.resource?.resourceId}</span>
+                                    <Badge variant="secondary" className="text-[10px] uppercase">{r.role}</Badge>
+                                  </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center text-center h-full text-on-surface-variant opacity-70">

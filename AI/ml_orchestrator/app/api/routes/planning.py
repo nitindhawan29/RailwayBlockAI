@@ -86,8 +86,8 @@ async def orchestrate(
 
     # ── Bearer auth check ──────────────────────────────────────────────────────
     expected = f"Bearer {settings.backend_api_key}"
-    if not authorization:
-        raise AuthenticationError("Missing Authorization: Bearer token")
+    if not authorization or authorization != expected:
+        raise AuthenticationError("Missing or invalid Authorization: Bearer token")
 
     # ── Contract version — REQUIRED (not optional) ─────────────────────────────
     if not x_contract_version:

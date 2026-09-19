@@ -8,6 +8,25 @@ import {
 
 const RFC3339_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
+const parseDate = (value, defaultDate) => {
+  if (!value) return defaultDate;
+  if (!RFC3339_WITH_OFFSET.test(value)) throw createHttpError(400, "Invalid date format. Expected RFC3339 with timezone offset");
+  const d = new Date(value);
+  if (isNaN(d.getTime())) throw createHttpError(400, "Invalid date value");
+  return d;
+};
+
+const parsePlanningWindow = (body) => {
+  if (body.start && !body.end) throw createHttpError(400, "If start is provided, end must also be provided");
+  if (body.end && !body.start) throw createHttpError(400, "If end is provided, start must also be provided");
+  
+  const start = parseDate(body.start, new Date());
+  const end = parseDate(body.end, new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000));
+
+  if (end <= start) throw createHttpError(400, "End date must be strictly after start date");
+  
+  return { start, end };
+};
 
 const parseId = (value) => {
   const id = Number(value);
@@ -23,26 +42,6 @@ const parsePage = (value, fallback, maximum = Number.MAX_SAFE_INTEGER) => {
     throw createHttpError(400, "Pagination values are outside the supported range");
   }
   return parsed;
-};
-
-const parsePlanningWindow = (body) => {
-  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => key !== "planningWindow")) {
-    throw createHttpError(400, "Request body must contain only planningWindow");
-  }
-  const window = body.planningWindow;
-  if (!window || typeof window !== "object" || Array.isArray(window) ||
-      Object.keys(window).sort().join(",") !== "end,start") {
-    throw createHttpError(400, "planningWindow must contain exactly start and end");
-  }
-  if (!RFC3339_WITH_OFFSET.test(window.start) || !RFC3339_WITH_OFFSET.test(window.end)) {
-    throw createHttpError(400, "planningWindow start and end must be RFC 3339 timestamps with offsets");
-  }
-  const planningStart = new Date(window.start);
-  const planningEnd = new Date(window.end);
-  if (!Number.isFinite(planningStart.getTime()) || !Number.isFinite(planningEnd.getTime()) || planningStart >= planningEnd) {
-    throw createHttpError(400, "planningWindow start must be before end");
-  }
-  return { planningStart, planningEnd };
 };
 
 export const createPlanningRun = async (req, res, next) => {
@@ -89,9 +88,10 @@ export const getPlanningRunResult = async (req, res, next) => {
 export const executePlanningRun = async (req, res, next) => {
   try {
     const { executePlanningRunTasks } = await import("../services/planningService.js");
-    const data = await executePlanningRunTasks({ user: req.user, id: parseId(req.params.id) });
+    const data = await executePlanningRunTasks({ user: req.user, id: parseId(req.params.id), blockId: req.body?.blockId });
     return res.json(data);
   } catch (error) {
     return next(error);
   }
 };
+

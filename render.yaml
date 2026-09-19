@@ -38,7 +38,10 @@ services:
       - key: ML_ORCHESTRATOR_BASE_URL
         value: "https://railway-ml-00x8.onrender.com"
       - key: ML_ORCHESTRATOR_API_KEY
-        value: "4lKiX+bbQQvtCSF7JVt0zI79OWK4baS45TF1Mqc9kPY="
+        fromService:
+          type: web
+          name: railway-ml
+          envVarKey: BACKEND_API_KEY
       # NOTE: You will need to manually set FRONTEND_URL in the Render dashboard 
       # once you deploy the Vercel frontend and get your vercel.app URL.
       - key: FRONTEND_URL

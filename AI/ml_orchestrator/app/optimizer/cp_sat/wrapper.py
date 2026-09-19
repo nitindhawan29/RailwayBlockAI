@@ -537,13 +537,16 @@ def _resource_eligible_for_task(res: ResourceSpec, task: TaskSpec) -> bool:
 
 def _resource_satisfies_role(res: ResourceSpec, task: TaskSpec, role: str) -> bool:
     if res.status.upper() == "OUT_OF_SERVICE":
+        print(f"DEBUG: {res.resource_id} OUT_OF_SERVICE")
         return False
     if res.department and res.department.upper() != task.department.upper():
+        print(f"DEBUG: {res.resource_id} department mismatch {res.department} vs {task.department}")
         return False
 
     overlap_start = max(res.available_from_min, task.earliest_start_min)
     overlap_end = min(res.available_to_min, task.latest_finish_min)
     if overlap_end - overlap_start < task.adjusted_duration_min:
+        print(f"DEBUG: {res.resource_id} overlap {overlap_end - overlap_start} < {task.adjusted_duration_min}")
         return False
 
     res_type = res.resource_type.upper()
@@ -556,10 +559,12 @@ def _resource_satisfies_role(res: ResourceSpec, task: TaskSpec, role: str) -> bo
         return res_type == "TOWER_WAGON"
     if role == ResourceRole.MACHINE.value and task.machine_required:
         machine_type = task.machine_required.upper()
-        return (
+        res = (
             res_type == machine_type
-            or res_type.replace("_", "") == machine_type.replace("_", "")
+            or res_type.replace("_", "").replace(" ", "") == machine_type.replace("_", "").replace(" ", "")
         )
+        print(f"DEBUG: Machine check for task={task.task_id} res={res_type} req={machine_type} -> {res}")
+        return res
     return False
 
 

@@ -101,7 +101,7 @@ const EngineeringPage = () => {
     setCurrentStep(1);
 
     const machineType = formData.machineReq 
-      ? (formData.workType.includes("Tamping") ? "Tamping Machine" 
+      ? (formData.workType.includes("Tamping") ? "TAMPING_MACHINE" 
         : formData.workType.includes("Ballast") ? "BCM" 
         : "BCM") // Fallback to a real machine type in the DB instead of "Maintenance Machine"
       : null;

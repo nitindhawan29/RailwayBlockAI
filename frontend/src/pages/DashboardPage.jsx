@@ -287,12 +287,6 @@ const DashboardPage = () => {
                   </div>
                 </>
               ) : isSuccess && scheduledCount > 0 ? (
-                <div className="bg-success/5 rounded-xl border border-success/20 p-6 flex flex-col items-center justify-center text-center h-full">
-                  <CheckCircle2 className="h-12 w-12 text-success mb-4" />
-                  <h3 className="text-lg font-semibold text-text-primary">All Tasks Successfully Scheduled</h3>
-                  <p className="text-on-surface-variant mt-2 max-w-md">
-                    The optimizer found a valid timetable for {scheduledCount} tasks within the network constraints, yielding a task coverage of {kpis.taskCoveragePct}%.
-                  </p>
                 <div className="flex flex-col h-full overflow-y-auto pr-2 custom-scrollbar">
                   <div className="bg-success/5 rounded-xl border border-success/20 p-6 flex flex-col items-center justify-center text-center mb-6 shrink-0">
                     <CheckCircle2 className="h-12 w-12 text-success mb-4" />

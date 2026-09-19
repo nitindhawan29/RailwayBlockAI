@@ -15,8 +15,10 @@ import aiRoutes from "./routes/aiRoutes.js";
 import planningRoutes from "./routes/planningRoutes.js";
 
 const app = express();
-const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
+const rawOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
+const frontendOrigin = rawOrigin.endsWith("/") ? rawOrigin.slice(0, -1) : rawOrigin;
 
+// Middlewares
 app.use(
   cors({
     origin: frontendOrigin,

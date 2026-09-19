@@ -45,4 +45,4 @@ services:
       # NOTE: You will need to manually set FRONTEND_URL in the Render dashboard 
       # once you deploy the Vercel frontend and get your vercel.app URL.
       - key: FRONTEND_URL
-        value: "http://localhost:5173"
+        value: "https://railway-block-ai-nine.vercel.app"

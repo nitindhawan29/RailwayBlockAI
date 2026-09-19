@@ -276,6 +276,7 @@ const STPage = () => {
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
+                    min={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}
                     className="font-mono"
                   />
                 </div>

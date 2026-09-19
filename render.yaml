@@ -1,9 +1,9 @@
-services:
+databases:
   # 1. Managed PostgreSQL Database
-  - type: psql
-    name: railway-db
+  - name: railway-db
     plan: free
 
+services:
   # 2. Python ML Orchestrator (CP-SAT Engine)
   - type: web
     name: railway-ml

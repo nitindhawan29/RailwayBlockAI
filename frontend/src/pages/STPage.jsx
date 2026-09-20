@@ -29,8 +29,10 @@ const STPage = () => {
   const [formData, setFormData] = useState({
     assetId: "",
     workType: "",
-    defectSeverity: "MEDIUM", // Maps to MED, HIGH, CRITICAL in the UI
-    dueDate: "", // Maps to Start Date/Time
+    defectSeverity: "MEDIUM",
+    dueDate: "", 
+    earlyStart: "",
+    lateFinish: "",
     requestedDurationMin: "",
     requestedCrewSize: "",
     disconnectionRequired: false,
@@ -87,22 +89,26 @@ const STPage = () => {
     setIsSubmitting(true);
     setStatusMsg(null);
 
-    const earliestStartIso = formData.dueDate
-      ? new Date(formData.dueDate).toISOString()
+    const dueDateIso = formData.dueDate
+      ? new Date(`${formData.dueDate}T23:59:59`).toISOString()
       : new Date().toISOString();
       
-    const durationMs = (parseInt(formData.requestedDurationMin, 10) || 0) * 60000;
-    
-    const latestFinishIso = formData.dueDate
-      ? new Date(new Date(formData.dueDate).getTime() + durationMs).toISOString()
-      : new Date(new Date().getTime() + durationMs).toISOString();
+    const earliestStartIso = formData.dueDate && formData.earlyStart
+      ? new Date(`${formData.dueDate}T${formData.earlyStart}`).toISOString()
+      : new Date().toISOString();
       
-    // For S&T, since the user picks a single "Target Date / Time" which serves as the earliest start, 
-    // we set the deadline (dueDate) to exactly when the task finishes to ensure latestFinish <= dueDate.
-    const dueDateIso = latestFinishIso;
+    const latestFinishIso = formData.dueDate && formData.lateFinish
+      ? new Date(`${formData.dueDate}T${formData.lateFinish}`).toISOString()
+      : new Date().toISOString();
 
-    if (new Date(earliestStartIso) >= new Date(latestFinishIso) && durationMs > 0) {
-      setStatusMsg({ type: "error", text: "Duration must be greater than 0." });
+    if (new Date(earliestStartIso) >= new Date(latestFinishIso)) {
+      setStatusMsg({ type: "error", text: "Earliest Start must be before Latest Finish." });
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (new Date(latestFinishIso) > new Date(dueDateIso)) {
+      setStatusMsg({ type: "error", text: "Latest Finish cannot be after Due Date." });
       setIsSubmitting(false);
       return;
     }
@@ -266,20 +272,47 @@ const STPage = () => {
               </div>
 
               {/* Timing */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-outline-variant/30">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="dueDate">Target Date / Time</Label>
+                  <Label htmlFor="dueDate">Due Date</Label>
                   <Input
                     id="dueDate"
-                    type="datetime-local"
+                    type="date"
                     name="dueDate"
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
-                    min={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}
                     className="font-mono"
                   />
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="earlyStart">Earliest Start</Label>
+                  <Input
+                    id="earlyStart"
+                    type="time"
+                    name="earlyStart"
+                    value={formData.earlyStart}
+                    onChange={handleChange}
+                    required
+                    className="font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="lateFinish">Latest Finish</Label>
+                  <Input
+                    id="lateFinish"
+                    type="time"
+                    name="lateFinish"
+                    value={formData.lateFinish}
+                    onChange={handleChange}
+                    required
+                    className="font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Logistics */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="requestedDurationMin">Req. Duration (Mins)</Label>
                   <Input

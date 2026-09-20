@@ -156,9 +156,24 @@ const persistResult = async (runId, snapshot, response) => {
     }
 
     if (response.unscheduledTasks.length) {
-      const taskIdsToDelete = response.unscheduledTasks.map((item) => taskIds.get(item.maintenanceTaskId));
-      await transaction.maintenanceTask.deleteMany({
-        where: { id: { in: taskIdsToDelete } },
+      const taskIdsToCancel = response.unscheduledTasks.map((item) => taskIds.get(item.maintenanceTaskId));
+      
+      await transaction.maintenanceTask.updateMany({
+        where: { id: { in: taskIdsToCancel } },
+        data: {
+          status: "CANCELLED",
+          cancellationReason: "RESOURCE_UNAVAILABLE",
+          cancelledAt: new Date()
+        }
+      });
+
+      await transaction.planningUnscheduledTask.createMany({
+        data: response.unscheduledTasks.map((item) => ({
+          planningRunId: runId,
+          maintenanceTaskId: taskIds.get(item.maintenanceTaskId),
+          reasonCode: item.reasonCode,
+          message: item.message,
+        })),
       });
     }
 

@@ -154,13 +154,7 @@ const DashboardPage = () => {
           </div>
         </div>
 
-        {errorMsg && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </Alert>
-        )}
+        
 
         {executeSuccess && (
           <Alert className="bg-emerald-50 border-emerald-500 text-emerald-900">

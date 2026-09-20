@@ -9,6 +9,8 @@ import InboxPage from "./pages/InboxPage";
 import { AuthProvider } from "./auth/AuthContext";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 
+import { Analytics } from "@vercel/analytics/react";
+
 function App() {
   return (
     <AuthProvider>
@@ -63,6 +65,7 @@ function App() {
           </Routes>
         </div>
       </Router>
+      <Analytics />
     </AuthProvider>
   );
 }

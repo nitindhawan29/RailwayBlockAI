@@ -14,7 +14,7 @@ export const getJwtExpiresIn = () => process.env.JWT_EXPIRES_IN || "8h";
 
 const baseCookieOptions = () => ({
   httpOnly: true,
-  sameSite: "lax",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
   secure: process.env.NODE_ENV === "production",
   path: "/",
 });

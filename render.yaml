@@ -1,0 +1,41 @@
+services:
+  # 1. PostgreSQL Database
+  - type: pgo
+    name: railway-db
+    databaseName: railway_db
+    user: railway_admin
+    plan: free
+
+  # 2. AI ML Orchestrator (FastAPI)
+  - type: web
+    name: railway-ai
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    plan: free
+    rootDir: AI/ml_orchestrator
+    # Uses .python-version automatically
+
+  # 3. Backend API (Node.js)
+  - type: web
+    name: railway-backend
+    env: node
+    buildCommand: npm install && npx prisma generate
+    startCommand: npm run start
+    plan: free
+    rootDir: backend
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: railway-db
+          property: connectionString
+      - key: ML_ORCHESTRATOR_BASE_URL
+        value: https://railway-ai.onrender.com # Change this if you rename the AI service
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_USER_PASSWORD
+        value: demo123
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: FRONTEND_URL
+        value: "*"

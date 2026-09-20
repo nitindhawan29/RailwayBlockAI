@@ -24,7 +24,7 @@
   "author": "",
   "license": "ISC",
   "type": "module",
-  "dependencies": {
+  "engines": { "node": ">=18.0.0" },`n  "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "7.10.0",
     "axios": "^1.20.0",

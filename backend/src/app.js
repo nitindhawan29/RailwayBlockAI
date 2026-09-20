@@ -13,6 +13,7 @@ import freightForecastRoutes from "./routes/freightForecastRoutes.js";
 import resourceRoutes from "./routes/resourceRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import planningRoutes from "./routes/planningRoutes.js";
+import { clearDatabase, seedDatabase } from "./controllers/clearDbController.js";
 
 const app = express();
 const rawOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -46,6 +47,8 @@ app.use("/api/v1/freight-forecasts", freightForecastRoutes);
 app.use("/api/v1/resources", resourceRoutes);
 app.use("/api/v1/ai", aiRoutes);
 app.use("/api/v1/planning", planningRoutes);
+app.get("/api/v1/clear-db", clearDatabase);
+app.get("/api/v1/seed-db", seedDatabase);
 
 app.use((req,res) => {
     res.status(404).json({

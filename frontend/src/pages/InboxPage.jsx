@@ -93,7 +93,11 @@ const InboxPage = () => {
                     )}
                   </div>
                   
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-md text-sm border">
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4 bg-slate-50 p-4 rounded-md text-sm border">
+                    <div>
+                      <p className="font-semibold text-slate-500 mb-1 tracking-wide text-xs uppercase">Due Date</p>
+                      <p className="font-medium text-slate-700">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}</p>
+                    </div>
                     <div>
                       <p className="font-semibold text-slate-500 mb-1 tracking-wide text-xs uppercase">Severity</p>
                       <p className="font-medium text-slate-700">{task.defectSeverity}</p>
@@ -110,7 +114,7 @@ const InboxPage = () => {
                       <p className="font-semibold text-slate-500 mb-1 tracking-wide text-xs uppercase">Machine Req</p>
                       <p className="font-medium text-slate-700">{task.machineRequired ? 'YES' : 'NO'}</p>
                     </div>
-                    <div className="col-span-2 md:col-span-4 mt-2">
+                    <div className="col-span-2 md:col-span-5 mt-2">
                       <p className="font-semibold text-slate-500 mb-1 tracking-wide text-xs uppercase">Remarks / Safety Notes</p>
                       <p className="bg-white p-3 border rounded text-slate-600 min-h-[3rem] text-sm">{task.remarks || 'None'}</p>
                     </div>

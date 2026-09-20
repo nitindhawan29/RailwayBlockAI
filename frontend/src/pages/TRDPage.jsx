@@ -10,20 +10,34 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { SeveritySelector } from "@/components/shared/SeveritySelector";
-import { MaintenanceSummary } from "@/components/shared/MaintenanceSummary";
-import { ProcessingPipeline } from "@/components/shared/ProcessingPipeline";
+import { CustomTimePicker } from "@/components/shared/CustomTimePicker";
+import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
 import { 
   Zap, 
   Send, 
   Loader2, 
   CheckCircle2, 
-  AlertCircle 
+  AlertCircle,
+  FileCheck,
+  FileText,
+  Settings2,
+  ShieldCheck,
+  Brain
 } from "lucide-react";
+
+const trdSteps = [
+  { title: "Form Input", icon: FileText },
+  { title: "Task Created", icon: Settings2 },
+  { title: "Validation", icon: ShieldCheck },
+  { title: "Planning", icon: Brain },
+];
 
 const TRDPage = () => {
   const [assets, setAssets] = useState([]);
   const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+  const [currentStep, setCurrentStep] = useState(1);
 
   // 1. Form State for TRD (Traction Distribution)
   const [formData, setFormData] = useState({
@@ -93,6 +107,7 @@ const TRDPage = () => {
     e.preventDefault();
     setIsSubmitting(true);
     setStatusMsg(null);
+    setCurrentStep(1);
 
     const dueDateIso = formData.dueDate
       ? new Date(`${formData.dueDate}T23:59:59`).toISOString()
@@ -136,6 +151,8 @@ const TRDPage = () => {
 
     try {
       await submitMaintenanceTask(payload);
+
+      setCurrentStep(2); // Task Created
       setStatusMsg({
         type: "success",
         text: "Maintenance task created successfully. Awaiting validation/planning.",
@@ -146,9 +163,9 @@ const TRDPage = () => {
         ...formData,
         assetId: "",
         remarks: "",
-        workType: "",
       });
     } catch (error) {
+      setCurrentStep(1);
       setStatusMsg({
         type: "error",
         text: error.response?.data?.message || "Failed to submit TRD task. Ensure backend is running.",
@@ -160,40 +177,9 @@ const TRDPage = () => {
 
   const selectedAssetObj = assets.find(a => String(a.assetId ?? a.id) === formData.assetId);
 
-  const trdSummaryItems = [
-    {
-      label: "Est. Impact",
-      value: formData.defectSeverity,
-      isBadge: true,
-      badgeVariant:
-        formData.defectSeverity === "CRITICAL"
-          ? "critical"
-          : formData.defectSeverity === "HIGH"
-          ? "default"
-          : "secondary",
-    },
-    {
-      label: "Resource Load",
-      value: `${formData.requestedCrewSize || 0} PAX / ${formData.requestedDurationMin || 0} MIN`,
-      className: "font-mono text-[13px]",
-    },
-    {
-      label: "Power Block",
-      value: formData.powerBlockRequired ? "Requested" : "Not Required",
-      isBadge: true,
-      badgeVariant: formData.powerBlockRequired ? "default" : "outline",
-    },
-  ];
-
-  const trdPipelineSteps = [
-    { step: "Step 1", title: "TDMS DATA READY", subtitle: "Awaiting form submission", status: "active" },
-    { step: "Step 2", title: "BACKEND VALIDATION", subtitle: "Syntax & payload check.", status: "pending" },
-    { step: "Step 3", title: "AWAITING PLANNING", subtitle: "Ready for orchestration.", status: "pending" },
-  ];
-
   return (
     <SideBarLayout departmentName="TRD DEPARTMENT">
-      <div className="flex flex-col gap-6 w-full">
+      <div className="flex flex-col gap-6 w-full shrink-0">
         {/* Header section */}
         <div>
           <h2 className="text-3xl md:text-[32px] font-bold text-on-surface tracking-tight uppercase">
@@ -291,7 +277,7 @@ const TRDPage = () => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-outline-variant/30">
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     <Label htmlFor="dueDate">Due Date</Label>
                     <Input
                       id="dueDate"
@@ -300,31 +286,26 @@ const TRDPage = () => {
                       value={formData.dueDate}
                       onChange={handleChange}
                       required
+                      min={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0]}
                       className="font-mono"
                     />
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     <Label htmlFor="earlyStart">Earliest Start</Label>
-                    <Input
+                    <CustomTimePicker
                       id="earlyStart"
-                      type="time"
-                      name="earlyStart"
                       value={formData.earlyStart}
-                      onChange={handleChange}
-                      required
-                      className="font-mono"
+                      onChange={(val) => setFormData(prev => ({...prev, earlyStart: val}))}
+                      disabled={isSubmitting}
                     />
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     <Label htmlFor="lateFinish">Latest Finish</Label>
-                    <Input
+                    <CustomTimePicker
                       id="lateFinish"
-                      type="time"
-                      name="lateFinish"
                       value={formData.lateFinish}
-                      onChange={handleChange}
-                      required
-                      className="font-mono"
+                      onChange={(val) => setFormData(prev => ({...prev, lateFinish: val}))}
+                      disabled={isSubmitting}
                     />
                   </div>
                 </div>
@@ -412,36 +393,130 @@ const TRDPage = () => {
                   rows={3}
                 />
               </div>
+
+              {/* Submit Action */}
+              <div className="pt-4 flex justify-end">
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="font-bold text-xs uppercase tracking-wider py-3 px-8 shadow-sm transition-all"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      PROCESSING...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Submit TRD Task
+                    </>
+                  )}
+                </Button>
+              </div>
             </form>
           </Card>
 
           {/* Right Sidebar (Col span 4) */}
           <div className="xl:col-span-4 flex flex-col gap-6 shrink-0">
-            <MaintenanceSummary title="TRD Request Summary" items={trdSummaryItems} />
+            <Card className="shadow-md p-6 border-slate-200 shrink-0">
+              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-200">
+                <FileCheck className="h-5 w-5 text-[#2563EB]" />
+                <h3 className="text-xl font-semibold text-on-surface">
+                  Maintenance Summary
+                </h3>
+              </div>
 
-            <div className="mt-2">
-              <Button
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="w-full h-14 font-bold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    SUBMITTING...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    SUBMIT TRD TASK
-                  </>
-                )}
-              </Button>
-            </div>
+              <div className="flex-1 flex flex-col gap-4 text-sm">
+                <div className="flex justify-between items-start">
+                  <span className="text-on-surface-variant">Asset:</span>
+                  <span className="font-mono font-medium text-right">
+                    {selectedAssetObj ? selectedAssetObj.name || selectedAssetObj.id : formData.assetId || "Pending..."}
+                  </span>
+                </div>
+                <div className="flex justify-between items-start">
+                  <span className="text-on-surface-variant">Work Type:</span>
+                  <span className="font-medium text-right text-[#2563EB]">
+                    {formData.workType}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-y border-outline-variant/20 my-1">
+                  <span className="text-on-surface-variant">Severity:</span>
+                  <Badge
+                    variant={
+                      formData.defectSeverity === "CRITICAL"
+                        ? "critical"
+                        : formData.defectSeverity === "HIGH"
+                        ? "default"
+                        : "secondary"
+                    }
+                  >
+                    {formData.defectSeverity}
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-start mt-2">
+                  <span className="text-on-surface-variant">Due Date:</span>
+                  <span className="font-mono font-medium text-right">
+                    {formData.dueDate || "--"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-4 my-2">
+                  <div>
+                    <span className="text-on-surface-variant text-[10px] uppercase tracking-wider block mb-1">
+                      Timeframe
+                    </span>
+                    <span className="font-mono block">
+                      {formData.earlyStart || "--:--"} to{" "}
+                      {formData.lateFinish || "--:--"}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-on-surface-variant text-[10px] uppercase tracking-wider block mb-1">
+                      Logistics
+                    </span>
+                    <span className="font-mono block">
+                      {formData.requestedDurationMin || 0}m / {formData.requestedCrewSize || 0} Crew
+                    </span>
+                  </div>
+                </div>
+                <div className="flex justify-between items-start mt-2">
+                  <span className="text-on-surface-variant">Power Block:</span>
+                  <span className="font-medium text-right font-mono">
+                    {formData.powerBlockRequired ? "YES" : "NO"}
+                  </span>
+                </div>
+                <div className="flex justify-between items-start mt-1">
+                  <span className="text-on-surface-variant">Tower Wagon:</span>
+                  <span className="font-medium text-right font-mono">
+                    {formData.towerWagonRequired ? "YES" : "NO"}
+                  </span>
+                </div>
+              </div>
 
-            <ProcessingPipeline title="System Processing Flow" steps={trdPipelineSteps} />
+              {/* Decorative Map Snippet */}
+              <div className="mt-6 h-32 rounded-lg -low overflow-hidden relative border border-outline-variant/50">
+                <div
+                  className="bg-cover bg-center w-full h-full opacity-60"
+                  style={{
+                    backgroundImage:
+                      "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDorMlrrtm-b7JyGsQblBnN54AlXVFi-WWJAWvxrIicAc9jdSTJ9aH1C9PSEN-HQBYiwKjt6sF0MYdRa48qwF2fCRXn9_7TkEnAVevJRT0FICa3jVCFBDeTzSCfIoLnpXOqqsGHGQQFa6tyqQJ1NRe9JAKnggPsFozgZTrL4XKZIn56j5geaZWx_CqBwnoWg7wCWgCrlBCOEIE18OwbLpUJBxHOCjPxKjTsxK3Ot0GC6-EMGlof6-iW')",
+                    filter: "hue-rotate(200deg) saturate(2) brightness(0.9) contrast(1.2)"
+                  }}
+                ></div>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Badge variant="outline" className="/90 font-mono">
+                    {selectedAssetObj?.sectionId || "SEC-GEOLOC-ACTIVE"}
+                  </Badge>
+                </div>
+              </div>
+            </Card>
           </div>
         </div>
+
+        {/* Bottom Processing Status Area (Stepper) */}
+        <Card className="shadow-md p-6 border-slate-200 mt-2 overflow-hidden shrink-0">
+          <WorkflowStepper steps={trdSteps} currentStep={currentStep} />
+        </Card>
       </div>
     </SideBarLayout>
   );

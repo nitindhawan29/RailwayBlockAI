@@ -10,20 +10,34 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { SeveritySelector } from "@/components/shared/SeveritySelector";
-import { MaintenanceSummary } from "@/components/shared/MaintenanceSummary";
-import { ProcessingPipeline } from "@/components/shared/ProcessingPipeline";
+import { CustomTimePicker } from "@/components/shared/CustomTimePicker";
+import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
 import { 
   RadioTower, 
   Send, 
   Loader2, 
   CheckCircle2, 
-  AlertCircle 
+  AlertCircle,
+  FileCheck,
+  FileText,
+  Settings2,
+  ShieldCheck,
+  Brain
 } from "lucide-react";
+
+const stSteps = [
+  { title: "Form Input", icon: FileText },
+  { title: "Task Created", icon: Settings2 },
+  { title: "Validation", icon: ShieldCheck },
+  { title: "Planning", icon: Brain },
+];
 
 const STPage = () => {
   const [assets, setAssets] = useState([]);
   const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+  const [currentStep, setCurrentStep] = useState(1);
 
   // 1. State for S&T Form Data
   const [formData, setFormData] = useState({
@@ -88,6 +102,7 @@ const STPage = () => {
     e.preventDefault();
     setIsSubmitting(true);
     setStatusMsg(null);
+    setCurrentStep(1);
 
     const dueDateIso = formData.dueDate
       ? new Date(`${formData.dueDate}T23:59:59`).toISOString()
@@ -130,6 +145,8 @@ const STPage = () => {
 
     try {
       await submitMaintenanceTask(payload);
+      
+      setCurrentStep(2); // Task Created
       setStatusMsg({
         type: "success",
         text: "Maintenance task created successfully. Awaiting validation/planning.",
@@ -140,9 +157,9 @@ const STPage = () => {
         ...formData,
         assetId: "",
         remarks: "",
-        workType: "",
       });
     } catch (error) {
+      setCurrentStep(1);
       setStatusMsg({
         type: "error",
         text: error.response?.data?.message || "Failed to submit S&T task. Ensure backend is running.",
@@ -154,39 +171,10 @@ const STPage = () => {
 
   const selectedAssetObj = assets.find(a => String(a.assetId ?? a.id) === formData.assetId);
 
-  const stSummaryItems = [
-    { label: "Asset", value: selectedAssetObj ? selectedAssetObj.name || selectedAssetObj.id : formData.assetId || "--", className: "font-mono font-bold" },
-    { label: "Type", value: formData.workType || "--", className: "font-medium text-right max-w-[150px] truncate" },
-    {
-      label: "Severity",
-      value: formData.defectSeverity,
-      isBadge: true,
-      badgeVariant:
-        formData.defectSeverity === "CRITICAL"
-          ? "critical"
-          : formData.defectSeverity === "HIGH"
-          ? "default"
-          : "secondary",
-    },
-    {
-      label: "Disconnection",
-      value: formData.disconnectionRequired ? "REQUIRED" : "Pending",
-      className: formData.disconnectionRequired ? "text-error font-bold" : "text-[#2563EB] font-medium",
-    },
-  ];
-
-  const stPipelineSteps = [
-    { step: "Step 1", title: "SMMS DATA SUBMITTED", subtitle: "Awaiting form completion.", status: "active" },
-    { step: "Step 2", title: "BACKEND VALIDATION", subtitle: "Syntax & payload check.", status: "pending" },
-    { step: "Step 3", title: "AWAITING PLANNING", subtitle: "Ready for orchestration.", status: "pending" },
-  ];
-
   return (
     <SideBarLayout departmentName="S&T DEPARTMENT">
-      <div className="flex flex-col xl:flex-row gap-6 w-full">
-        {/* Left Column: Form Area */}
-        <div className="flex-1 flex flex-col gap-6">
-          {/* Header section */}
+      <div className="flex flex-col gap-6 w-full shrink-0">
+        {/* Header section */}
           <div className="mb-[16px] md:mb-[32px]">
             <h2 className="text-2xl md:text-4xl text-on-surface font-bold tracking-tight uppercase">
               S&T MAINTENANCE CONTROL
@@ -197,7 +185,9 @@ const STPage = () => {
             </p>
           </div>
 
-          <Card className="shadow-md p-4 md:p-6 transition-all hover:shadow-lg border-outline-variant ">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <Card className="xl:col-span-8 shadow-md p-6 transition-all border-outline-variant relative overflow-hidden">
+              <div className="absolute top-0 left-0 w-full h-1 bg-[#2563EB]"></div>
             {statusMsg && (
               <Alert
                 variant={statusMsg.type === "success" ? "success" : "destructive"}
@@ -272,8 +262,8 @@ const STPage = () => {
               </div>
 
               {/* Timing */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-outline-variant/30">
-                <div className="flex flex-col gap-1.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-outline-variant/30">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="dueDate">Due Date</Label>
                   <Input
                     id="dueDate"
@@ -282,31 +272,26 @@ const STPage = () => {
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
+                    min={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0]}
                     className="font-mono"
                   />
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="earlyStart">Earliest Start</Label>
-                  <Input
+                  <CustomTimePicker
                     id="earlyStart"
-                    type="time"
-                    name="earlyStart"
                     value={formData.earlyStart}
-                    onChange={handleChange}
-                    required
-                    className="font-mono"
+                    onChange={(val) => setFormData(prev => ({...prev, earlyStart: val}))}
+                    disabled={isSubmitting}
                   />
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="lateFinish">Latest Finish</Label>
-                  <Input
+                  <CustomTimePicker
                     id="lateFinish"
-                    type="time"
-                    name="lateFinish"
                     value={formData.lateFinish}
-                    onChange={handleChange}
-                    required
-                    className="font-mono"
+                    onChange={(val) => setFormData(prev => ({...prev, lateFinish: val}))}
+                    disabled={isSubmitting}
                   />
                 </div>
               </div>
@@ -370,34 +355,124 @@ const STPage = () => {
                   rows={3}
                 />
               </div>
+
+              {/* Submit Action */}
+              <div className="pt-4 flex justify-end">
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="font-bold text-xs uppercase tracking-wider py-3 px-8 shadow-sm transition-all"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      PROCESSING...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Submit S&T Task
+                    </>
+                  )}
+                </Button>
+              </div>
             </form>
           </Card>
+
+          {/* Right Column: Dynamic Summary */}
+          <div className="xl:col-span-4 flex flex-col gap-6 shrink-0">
+            <Card className="shadow-md p-6 border-slate-200 shrink-0">
+              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-200">
+                <FileCheck className="h-5 w-5 text-[#2563EB]" />
+                <h3 className="text-xl font-semibold text-on-surface">
+                  Maintenance Summary
+                </h3>
+              </div>
+
+              <div className="flex-1 flex flex-col gap-4 text-sm">
+                <div className="flex justify-between items-start">
+                  <span className="text-on-surface-variant">Asset:</span>
+                  <span className="font-mono font-medium text-right">
+                    {selectedAssetObj ? selectedAssetObj.name || selectedAssetObj.id : formData.assetId || "Pending..."}
+                  </span>
+                </div>
+                <div className="flex justify-between items-start">
+                  <span className="text-on-surface-variant">Work Type:</span>
+                  <span className="font-medium text-right text-[#2563EB]">
+                    {formData.workType}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-y border-outline-variant/20 my-1">
+                  <span className="text-on-surface-variant">Severity:</span>
+                  <Badge
+                    variant={
+                      formData.defectSeverity === "CRITICAL"
+                        ? "critical"
+                        : formData.defectSeverity === "HIGH"
+                        ? "default"
+                        : "secondary"
+                    }
+                  >
+                    {formData.defectSeverity}
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-start mt-2">
+                  <span className="text-on-surface-variant">Due Date:</span>
+                  <span className="font-mono font-medium text-right">
+                    {formData.dueDate || "--"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-4 my-2">
+                  <div>
+                    <span className="text-on-surface-variant text-[10px] uppercase tracking-wider block mb-1">
+                      Timeframe
+                    </span>
+                    <span className="font-mono block">
+                      {formData.earlyStart || "--:--"} to{" "}
+                      {formData.lateFinish || "--:--"}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-on-surface-variant text-[10px] uppercase tracking-wider block mb-1">
+                      Logistics
+                    </span>
+                    <span className="font-mono block">
+                      {formData.requestedDurationMin || 0}m / {formData.requestedCrewSize || 0} Crew
+                    </span>
+                  </div>
+                </div>
+                <div className="flex justify-between items-start mt-2">
+                  <span className="text-on-surface-variant">Disconnection:</span>
+                  <span className={`font-medium text-right font-mono ${formData.disconnectionRequired ? 'text-error' : ''}`}>
+                    {formData.disconnectionRequired ? "REQUIRED" : "NO"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Decorative Map Snippet */}
+              <div className="mt-6 h-32 rounded-lg -low overflow-hidden relative border border-outline-variant/50">
+                <div
+                  className="bg-cover bg-center w-full h-full opacity-60"
+                  style={{
+                    backgroundImage:
+                      "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDorMlrrtm-b7JyGsQblBnN54AlXVFi-WWJAWvxrIicAc9jdSTJ9aH1C9PSEN-HQBYiwKjt6sF0MYdRa48qwF2fCRXn9_7TkEnAVevJRT0FICa3jVCFBDeTzSCfIoLnpXOqqsGHGQQFa6tyqQJ1NRe9JAKnggPsFozgZTrL4XKZIn56j5geaZWx_CqBwnoWg7wCWgCrlBCOEIE18OwbLpUJBxHOCjPxKjTsxK3Ot0GC6-EMGlof6-iW')",
+                    filter: "hue-rotate(200deg) saturate(2) brightness(0.9) contrast(1.2)"
+                  }}
+                ></div>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Badge variant="outline" className="/90 font-mono">
+                    {selectedAssetObj?.sectionId || "SEC-GEOLOC-ACTIVE"}
+                  </Badge>
+                </div>
+              </div>
+            </Card>
+          </div>
         </div>
 
-        {/* Right Column: Dynamic Summary & Flow */}
-        <div className="w-full xl:w-80 flex flex-col gap-6 shrink-0">
-          <MaintenanceSummary title="Request Summary" items={stSummaryItems} />
-
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="w-full h-14 font-bold text-xs uppercase tracking-wider shadow-md flex items-center justify-center gap-2"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                SUBMITTING...
-              </>
-            ) : (
-              <>
-                <Send className="h-4 w-4" />
-                SUBMIT S&T MAINTENANCE TASK
-              </>
-            )}
-          </Button>
-
-          <ProcessingPipeline title="System Flow" steps={stPipelineSteps} />
-        </div>
+        {/* Bottom Processing Status Area (Stepper) */}
+        <Card className="shadow-md p-6 border-slate-200 mt-2 overflow-hidden shrink-0">
+          <WorkflowStepper steps={stSteps} currentStep={currentStep} />
+        </Card>
       </div>
     </SideBarLayout>
   );

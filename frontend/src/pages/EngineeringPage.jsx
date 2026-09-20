@@ -417,6 +417,12 @@ const EngineeringPage = () => {
                     {formData.defectSeverity}
                   </Badge>
                 </div>
+                <div className="flex justify-between items-start mt-2">
+                  <span className="text-on-surface-variant">Due Date:</span>
+                  <span className="font-mono font-medium text-right">
+                    {formData.dueDate || "--"}
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 gap-4 my-2">
                   <div>
                     <span className="text-on-surface-variant text-[10px] uppercase tracking-wider block mb-1">

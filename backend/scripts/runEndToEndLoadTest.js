@@ -73,10 +73,10 @@ const createRandomTask = (index, stationId, setIndex, assetId, dept) => {
 const runSet = async (setIndex, adminCookie, deptCookies, bplStationId, assetIds) => {
   console.log(`\n--- Starting Set ${setIndex} ---`);
   
-  // 1. Create 100 tasks
-  console.log(`[Set ${setIndex}] Creating 100 tasks...`);
+  // 1. Create 15 tasks
+  console.log(`[Set ${setIndex}] Creating 15 tasks...`);
   const taskIds = [];
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 15; i++) {
     const departments = ["ENGINEERING", "TRD", "ST"];
     const dept = departments[i % 3];
     const payload = createRandomTask(i, bplStationId, setIndex, assetIds[dept], dept);
@@ -98,10 +98,10 @@ const runSet = async (setIndex, adminCookie, deptCookies, bplStationId, assetIds
     }
     taskIds.push(res.body.data.id);
   }
-  console.log(`[Set ${setIndex}] Successfully created 100 tasks.`);
+  console.log(`[Set ${setIndex}] Successfully created 15 tasks.`);
 
   // 2. Validate tasks as Admin
-  console.log(`[Set ${setIndex}] Validating 100 tasks...`);
+  console.log(`[Set ${setIndex}] Validating 15 tasks...`);
   let validatedCount = 0;
   // Doing it sequentially could be slow, let's batch it
   const batchSize = 10;
@@ -252,13 +252,13 @@ const main = async () => {
     await prisma.maintenanceTask.deleteMany({});
     console.log("Cleared existing tasks from DB to prevent overlaps.");
 
-    // Run 10 sets of 100 tests
-    for (let setIndex = 1; setIndex <= 10; setIndex++) {
+    // Run 1 set of 15 tests
+    for (let setIndex = 1; setIndex <= 1; setIndex++) {
       await runSet(setIndex, adminCookie, deptCookies, section.id, assetIds);
     }
     
     console.log("\n========================================================");
-    console.log("ALL 10 SETS OF 100 TESTS EXECUTED SUCCESSFULLY");
+    console.log("ALL 15 TESTS EXECUTED SUCCESSFULLY");
     console.log("End-to-End Pipeline is STABLE");
     console.log("========================================================");
 

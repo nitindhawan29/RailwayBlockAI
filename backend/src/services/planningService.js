@@ -156,13 +156,9 @@ const persistResult = async (runId, snapshot, response) => {
     }
 
     if (response.unscheduledTasks.length) {
-      await transaction.planningUnscheduledTask.createMany({
-        data: response.unscheduledTasks.map((item) => ({
-          planningRunId: runId,
-          maintenanceTaskId: taskIds.get(item.maintenanceTaskId),
-          reasonCode: item.reasonCode,
-          message: item.message,
-        })),
+      const taskIdsToDelete = response.unscheduledTasks.map((item) => taskIds.get(item.maintenanceTaskId));
+      await transaction.maintenanceTask.deleteMany({
+        where: { id: { in: taskIdsToDelete } },
       });
     }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { planningService } from "@/services/planningService";
+import api from "@/services/api";
 import { useAuth } from "@/auth/AuthContext";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -68,6 +69,17 @@ const DashboardPage = () => {
     fetchRuns();
   }, []);
 
+  
+  const handleCancelTask = async (taskId) => {
+    try {
+      await api.post(`/maintenance/tasks/${taskId}/cancel`, { reason: "Cancelled by Admin" });
+      fetchRuns(); // refresh
+    } catch (e) {
+      console.error(e);
+      alert("Failed to cancel task: " + (e.response?.data?.message || e.message));
+    }
+  };
+
   const handleRunPlanning = async () => {
     setIsLoading(true);
     setErrorMsg(null);
@@ -91,19 +103,23 @@ const DashboardPage = () => {
     }
   };
 
-  const handleExecute = async () => {
+  const [executingBlock, setExecutingBlock] = useState(null);
+  const [executedBlocks, setExecutedBlocks] = useState([]);
+
+  const handleExecuteBlock = async (blockId) => {
     if (!latestRun?.planningRunId) return;
-    setIsExecuting(true);
+    setExecutingBlock(blockId);
     setErrorMsg(null);
     setExecuteSuccess(null);
     try {
-      await planningService.executeRun(latestRun.planningRunId);
-      setExecuteSuccess("Blocks successfully executed and sent to department interfaces.");
+      await planningService.executeRun(latestRun.planningRunId, blockId);
+      setExecuteSuccess("Block successfully executed and sent to department interfaces.");
+      setExecutedBlocks(prev => [...prev, blockId]);
       fetchRuns(); // Refresh state
     } catch (error) {
       setErrorMsg(error.response?.data?.message || "Execution failed.");
     } finally {
-      setIsExecuting(false);
+      setExecutingBlock(null);
     }
   };
 
@@ -138,13 +154,7 @@ const DashboardPage = () => {
           </div>
         </div>
 
-        {errorMsg && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </Alert>
-        )}
+        
 
         {executeSuccess && (
           <Alert className="bg-emerald-50 border-emerald-500 text-emerald-900">
@@ -326,23 +336,26 @@ const DashboardPage = () => {
                     <div className="flex flex-col gap-4">
                       <div className="flex justify-between items-center">
                         <h4 className="text-[12px] font-semibold tracking-wider text-[#2563EB]">RECOMMENDED BLOCKS</h4>
-                        {isAdminOrController && (
-                          <Button 
-                            onClick={handleExecute}
-                            disabled={isExecuting || !latestRun?.planningRunId}
-                            className="bg-emerald-600 hover:bg-emerald-700 font-bold tracking-wider"
-                          >
-                            {isExecuting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}
-                            EXECUTE PLAN
-                          </Button>
-                        )}
                       </div>
                       
                       {latestRun.recommendedBlocks.map(block => (
                         <div key={block.blockId} className="bg-surface-container p-4 rounded-lg border border-subtle">
                           <div className="flex justify-between items-center mb-3">
                             <span className="font-semibold text-primary">{block.section?.name || 'Section'}</span>
-                            <Badge variant="outline">{block.durationMin} mins</Badge>
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline">{block.durationMin} mins</Badge>
+                              {isAdminOrController && (
+                                <Button 
+                                  onClick={() => handleExecuteBlock(block.blockId)}
+                                  size="sm"
+                                  disabled={executingBlock === block.blockId || executedBlocks.includes(block.blockId) || !latestRun?.planningRunId}
+                                  className="bg-emerald-600 hover:bg-emerald-700 font-bold text-xs h-7 px-3"
+                                >
+                                  {executingBlock === block.blockId ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}
+                                  {executedBlocks.includes(block.blockId) ? "EXECUTED" : "EXECUTE"}
+                                </Button>
+                              )}
+                            </div>
                           </div>
                           <div className="text-sm text-on-surface-variant mb-3 font-mono">
                             {new Date(block.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} - {new Date(block.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}

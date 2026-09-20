@@ -89,7 +89,7 @@ export const getPlanningRunResult = async (req, res, next) => {
 export const executePlanningRun = async (req, res, next) => {
   try {
     const { executePlanningRunTasks } = await import("../services/planningService.js");
-    const data = await executePlanningRunTasks({ user: req.user, id: parseId(req.params.id) });
+    const data = await executePlanningRunTasks({ user: req.user, id: parseId(req.params.id), blockId: req.body?.blockId });
     return res.json(data);
   } catch (error) {
     return next(error);

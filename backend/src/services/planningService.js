@@ -156,6 +156,17 @@ const persistResult = async (runId, snapshot, response) => {
     }
 
     if (response.unscheduledTasks.length) {
+      const taskIdsToCancel = response.unscheduledTasks.map((item) => taskIds.get(item.maintenanceTaskId));
+      
+      await transaction.maintenanceTask.updateMany({
+        where: { id: { in: taskIdsToCancel } },
+        data: {
+          status: "CANCELLED",
+          cancellationReason: "RESOURCE_UNAVAILABLE",
+          cancelledAt: new Date()
+        }
+      });
+
       await transaction.planningUnscheduledTask.createMany({
         data: response.unscheduledTasks.map((item) => ({
           planningRunId: runId,
@@ -271,11 +282,17 @@ export const getPlanningResult = async ({ user, id }) => {
   };
 };
 
-export const executePlanningRunTasks = async ({ user, id }) => {
+export const executePlanningRunTasks = async ({ user, id, blockId }) => {
   const run = await getPlanningRun({ user, id });
   if (run.status !== "SUCCESS") throw createHttpError(409, "Only successful planning runs can be executed");
   
-  const taskIds = run.recommendedBlocks.flatMap(block => block.maintenanceTasks.map(t => t.taskId));
+  let blocks = run.recommendedBlocks;
+  if (blockId) {
+    blocks = blocks.filter(b => b.blockId === blockId);
+    if (blocks.length === 0) throw createHttpError(404, "Block not found in this planning run");
+  }
+
+  const taskIds = blocks.flatMap(block => block.maintenanceTasks.map(t => t.taskId));
   
   if (taskIds.length > 0) {
     await prisma.maintenanceTask.updateMany({

@@ -75,7 +75,16 @@ const InboxPage = () => {
                     <div>
                       <h3 className="text-xl font-bold text-slate-800">{task.workType}</h3>
                       <p className="text-sm text-slate-500 font-medium">Asset: {task.asset?.name || task.asset?.assetId} | Dept: {task.department}</p>
-                      <Badge variant="outline" className="mt-2 bg-slate-50">{task.status}</Badge>
+                      <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="outline" className={`${task.status === 'CANCELLED' ? 'border-red-500 text-red-600 bg-red-50' : 'bg-slate-50'}`}>
+                            {task.status}
+                          </Badge>
+                          {task.status === "CANCELLED" && task.cancellationReason && (
+                            <Badge variant="outline" className="border-red-500 text-red-600 bg-red-50">
+                              {task.cancellationReason}
+                            </Badge>
+                          )}
+                        </div>
                     </div>
                     {isAdminOrController && task.status === "PENDING" && (
                       <Button onClick={() => handleValidate(task.id)} className="bg-blue-600 hover:bg-blue-700">

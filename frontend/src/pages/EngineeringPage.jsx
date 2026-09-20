@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { SeveritySelector } from "@/components/shared/SeveritySelector";
 import { WorkflowStepper } from "@/components/shared/WorkflowStepper";
+import { CustomTimePicker } from "@/components/shared/CustomTimePicker";
 import { 
   Send, 
   Loader2, 
@@ -120,6 +121,21 @@ const EngineeringPage = () => {
 
     if (new Date(earliestStartIso) >= new Date(latestFinishIso)) {
       setStatusMsg({ type: "error", text: "Earliest Start must be before Latest Finish." });
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (new Date(earliestStartIso) < new Date()) {
+      setStatusMsg({ type: "error", text: "Earliest Start cannot be in the past." });
+      setIsSubmitting(false);
+      return;
+    }
+
+    const requestedDurationMin = parseInt(formData.duration, 10) || 0;
+    const windowDurationMin = (new Date(latestFinishIso) - new Date(earliestStartIso)) / 60000;
+    
+    if (windowDurationMin < requestedDurationMin) {
+      setStatusMsg({ type: "error", text: "Time window (Earliest Start to Latest Finish) must be at least the requested duration." });
       setIsSubmitting(false);
       return;
     }
@@ -262,31 +278,26 @@ const EngineeringPage = () => {
                     value={formData.dueDate}
                     onChange={handleChange}
                     required
+                    min={new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0]}
                     className="font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="earlyStart">Earliest Start</Label>
-                  <Input
+                  <CustomTimePicker
                     id="earlyStart"
-                    type="time"
-                    name="earlyStart"
                     value={formData.earlyStart}
-                    onChange={handleChange}
-                    required
-                    className="font-mono"
+                    onChange={(val) => setFormData(prev => ({...prev, earlyStart: val}))}
+                    disabled={isSubmitting}
                   />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="lateFinish">Latest Finish</Label>
-                  <Input
+                  <CustomTimePicker
                     id="lateFinish"
-                    type="time"
-                    name="lateFinish"
                     value={formData.lateFinish}
-                    onChange={handleChange}
-                    required
-                    className="font-mono"
+                    onChange={(val) => setFormData(prev => ({...prev, lateFinish: val}))}
+                    disabled={isSubmitting}
                   />
                 </div>
               </div>

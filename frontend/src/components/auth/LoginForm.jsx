@@ -26,7 +26,7 @@ const LoginForm = () => {
   const { login, logout } = useAuth();
 
   const handleDepartmentSelect = (dept) => {
-    setSelectedDepartment(dept);
+    setSelectedDepartment(prev => prev?.id === dept.id ? null : dept);
     if (errors.department) {
       setErrors((prev) => ({ ...prev, department: null }));
     }

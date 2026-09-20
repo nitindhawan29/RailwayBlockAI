@@ -199,7 +199,7 @@ async function main() {
       lastInspectionAt: new Date("2026-08-10T00:00:00.000Z"),
       lastMaintenanceAt: new Date("2026-05-22T00:00:00.000Z"),
       sourceSystem: "SMMS",
-      isActive: true,
+      isActive: false,
     },
     {
       assetId: "TRD_OHE_021",
@@ -649,7 +649,7 @@ async function main() {
       skills: ["TRACK_MAINTENANCE"],
       capacity: 5,
       status: "OUT_OF_SERVICE",
-      isActive: true,
+      isActive: false,
       source: "SYNTHETIC",
     },
   ];
@@ -667,30 +667,33 @@ async function main() {
     seededResources.map((resource) => [resource.resourceId, resource]),
   );
 
-  let generatedAvailability = [];
-  const startDay = new Date("2026-09-01T00:00:00+05:30");
-  const endDay = new Date("2026-10-31T23:59:59+05:30");
-  
-  for (let resource of seededResources) {
-    let curr = new Date(startDay);
-    while (curr <= endDay) {
-      let from = new Date(curr);
-      let to = new Date(curr);
-      to.setHours(23, 59, 0, 0);
-      
-      generatedAvailability.push({
-        resourceId: resource.resourceId,
-        availableFrom: from,
-        availableTo: to,
-        note: "Extended synthetic planning availability"
-      });
-      
-      curr.setDate(curr.getDate() + 1);
-    }
-  }
+  const demoAvailability = [
+    ["ENG_CREW_01", "2026-09-01T22:00:00+05:30", "2026-09-02T04:00:00+05:30"],
+    ["ENG_CREW_01", "2026-09-04T00:00:00+05:30", "2026-09-04T06:00:00+05:30"],
+    ["ENG_CREW_02", "2026-09-03T01:00:00+05:30", "2026-09-03T05:00:00+05:30"],
+    ["TM_01", "2026-09-02T00:00:00+05:30", "2026-09-02T03:00:00+05:30"],
+    ["TM_01", "2026-09-02T20:00:00+05:30", "2026-09-02T23:00:00+05:30"],
+    ["BCM_01", "2026-09-05T00:30:00+05:30", "2026-09-05T05:30:00+05:30"],
+    ["ST_CREW_01", "2026-09-01T23:00:00+05:30", "2026-09-02T04:00:00+05:30"],
+    ["ST_CREW_01", "2026-09-06T01:00:00+05:30", "2026-09-06T05:00:00+05:30"],
+    ["ST_CREW_02", "2026-09-03T21:00:00+05:30", "2026-09-04T02:00:00+05:30"],
+    ["TRD_CREW_01", "2026-09-02T00:00:00+05:30", "2026-09-02T06:00:00+05:30"],
+    ["TRD_CREW_01", "2026-09-05T01:00:00+05:30", "2026-09-05T05:00:00+05:30"],
+    ["TRD_CREW_02", "2026-09-04T23:00:00+05:30", "2026-09-05T04:00:00+05:30"],
+    ["TW_01", "2026-09-02T00:30:00+05:30", "2026-09-02T04:30:00+05:30"],
+    ["TW_01", "2026-09-03T01:00:00+05:30", "2026-09-03T05:00:00+05:30"],
+    ["TW_02", "2026-09-06T00:00:00+05:30", "2026-09-06T03:30:00+05:30"],
+    ["SHARED_CREW_01", "2026-09-02T02:00:00+05:30", "2026-09-02T08:00:00+05:30"],
+    ["SHARED_CREW_01", "2026-09-07T00:00:00+05:30", "2026-09-07T06:00:00+05:30"],
+  ].map(([resourceId, availableFrom, availableTo]) => ({
+    resourceId,
+    availableFrom: new Date(availableFrom),
+    availableTo: new Date(availableTo),
+    note: "Synthetic planning availability",
+  }));
 
   await Promise.all(
-    generatedAvailability.map(async ({ resourceId, ...availability }) => {
+    demoAvailability.map(async ({ resourceId, ...availability }) => {
       const resource = resourceByBusinessId.get(resourceId);
       const existing = await prisma.resourceAvailability.findFirst({
         where: {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { planningService } from "@/services/planningService";
+import api from "@/services/api";
 import { useAuth } from "@/auth/AuthContext";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +68,17 @@ const DashboardPage = () => {
   useEffect(() => {
     fetchRuns();
   }, []);
+
+  
+  const handleCancelTask = async (taskId) => {
+    try {
+      await api.post(`/maintenance/tasks/${taskId}/cancel`, { reason: "Cancelled by Admin" });
+      fetchRuns(); // refresh
+    } catch (e) {
+      console.error(e);
+      alert("Failed to cancel task: " + (e.response?.data?.message || e.message));
+    }
+  };
 
   const handleRunPlanning = async () => {
     setIsLoading(true);

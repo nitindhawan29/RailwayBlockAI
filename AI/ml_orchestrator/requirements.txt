@@ -10,3 +10,5 @@ pandas
 scikit-learn
 joblib
 scipy
+
+xgboost

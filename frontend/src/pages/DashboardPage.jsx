@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import SideBarLayout from "@/components/layout/SideBarLayout";
 import { planningService } from "@/services/planningService";
+import { maintenanceService } from "@/services/maintenanceService";
 import api from "@/services/api";
 import { useAuth } from "@/auth/AuthContext";
 import { Card } from "@/components/ui/card";
@@ -87,6 +88,23 @@ const DashboardPage = () => {
     try {
       const isoStart = new Date(startDate).toISOString();
       const isoEnd = new Date(endDate).toISOString();
+      
+      // Check if there are validated tasks in this date block
+      const tasksResponse = await maintenanceService.getTasks({
+        status: "VALIDATED",
+        dueFrom: isoStart,
+        dueTo: isoEnd,
+        limit: 1
+      });
+      
+      const hasTasks = tasksResponse?.data?.items?.length > 0;
+      
+      if (!hasTasks) {
+        setErrorMsg("There is no maintenance task right now inside that particular date block.");
+        setIsLoading(false);
+        return;
+      }
+
       const result = await planningService.runPlanning(isoStart, isoEnd);
       if (result.planningRunId || result.data?.planningRunId) {
         const id = result.planningRunId || result.data?.planningRunId;
@@ -155,6 +173,14 @@ const DashboardPage = () => {
         </div>
 
         
+
+        {errorMsg && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Error</AlertTitle>
+            <AlertDescription>{errorMsg}</AlertDescription>
+          </Alert>
+        )}
 
         {executeSuccess && (
           <Alert className="bg-emerald-50 border-emerald-500 text-emerald-900">
